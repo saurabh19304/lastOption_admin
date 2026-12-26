@@ -13,10 +13,12 @@ interface ToastItem {
 
 interface ToastContextValue {
   notify: (message: string, tone?: ToastTone) => void
+  pushToast: (message: string, tone?: ToastTone) => void
 }
 
 const ToastContext = createContext<ToastContextValue>({
   notify: () => undefined,
+  pushToast: () => undefined,
 })
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -35,7 +37,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <ToastContext.Provider value={{ notify }}>
+    <ToastContext.Provider value={{ notify, pushToast: notify }}>
       {children}
       <div
         aria-live="polite"

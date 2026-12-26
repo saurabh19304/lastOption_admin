@@ -1,285 +1,215 @@
 'use client'
 
 import { useState } from 'react'
-import { Download, FileJson, Upload, CheckCircle2, AlertTriangle } from 'lucide-react'
+import Link from 'next/link'
+import { AlertTriangle, ArrowRight, CheckCircle2, FileJson, Loader2 } from 'lucide-react'
 import { useToast } from '@/components/toast-provider'
+import { ApiClientError, apiFetch } from '@/lib/api-client'
+import type { ImportDryRunResponse } from '@/lib/api-types'
 
-const TEMPLATES = {
-  subject: JSON.stringify(
+const SAMPLE_BUNDLE = {
+  mode: 'upsert',
+  subject: {
+    slug: 'cs-704',
+    code: 'CS-704',
+    title: 'Software Engineering',
+    canonicalBranchSlug: 'cse',
+    canonicalSemester: 7,
+    credits: 4,
+    status: 'draft',
+    papersChecked: 6,
+    repeatRatePercent: 78,
+    entitySummary:
+      'CS-704 Software Engineering covers SDLC models, requirements engineering, software design, testing strategies, and project management.',
+  },
+  unitWeightages: [
     {
-      kind: 'subject',
-      subject: {
-        slug: 'cs-703',
-        code: 'CS-703',
-        title: 'Software Engineering',
-        branch: 'cse',
-        sem: 'sem-7',
-        credits: 4,
-        schemeTheoryMarks: 70,
-        schemeMidSemMarks: 20,
-        papersChecked: 10,
-        repeatRatePercent: 78,
-        lastVerified: '2026-12-26',
-        entitySummary:
-          'CS-703 Software Engineering is an RGPV B.Tech CSE 7th-semester subject covering process models, SRS, cohesion/coupling, testing, and COCOMO.',
-        unitWeightage: [
-          { unit: 1, title: 'Process Models', marksAsked: 22, weightPercent: 20, mstTag: 'MST-1' },
-          { unit: 2, title: 'Requirements & SRS', marksAsked: 20, weightPercent: 18, mstTag: 'MST-1' },
-          { unit: 3, title: 'Design & Architecture', marksAsked: 24, weightPercent: 22, mstTag: 'MST-2' },
-          { unit: 4, title: 'Testing & QA', marksAsked: 26, weightPercent: 24, mstTag: 'MST-2' },
-          { unit: 5, title: 'Project Management', marksAsked: 18, weightPercent: 16, mstTag: 'End-Sem' },
-        ],
-        questions: [],
-        pyqPapers: [],
-        syllabus: [],
-        revisionNotes: [],
-      },
+      unitNumber: 1,
+      title: 'Process Models & Agile',
+      marksAsked: 28,
+      weightPercent: 25,
+      repeatPercent: 84,
+      estStudyMinutes: 40,
+      mstTag: 'MST-1',
+      syllabusTopics: ['Waterfall', 'Spiral', 'Scrum'],
+      highRepeatTopics: ['Spiral vs Waterfall'],
     },
-    null,
-    2,
-  ),
-  questions: JSON.stringify(
+  ],
+  questions: [
     {
-      kind: 'questions',
-      slug: 'cs-701',
-      questions: [
-        {
-          id: 'cs701-imported-q1',
-          unit: 3,
-          marks: 7,
-          askedCount: 7,
-          estMinutes: 12,
-          sessions: ['Dec 2024', 'Jun 2024'],
-          questionText: 'Compare SLR(1), CLR(1), and LALR(1) parsers.',
-          answerPoints: [
-            'Power hierarchy: SLR < LALR < CLR.',
-            'LALR merges CLR cores with identical LR(0) items.',
-          ],
-          diagrams: [],
-        },
-      ],
+      unitNumber: 1,
+      marks: 14,
+      askedCount: 5,
+      estMinutes: 20,
+      sessions: ['Dec 2024', 'Jun 2023'],
+      questionText: 'Compare Waterfall, Prototyping, and Spiral SDLC models.',
+      answerPoints: ['Waterfall is linear.', 'Spiral adds explicit risk analysis.'],
+      hinglishPoints: ['Comparison table banana zaroori hai.'],
+      diagrams: [],
     },
-    null,
-    2,
-  ),
-  pyq: JSON.stringify(
-    {
-      kind: 'pyq',
-      slug: 'cs-701',
-      paper: {
-        id: 'jun-2024',
-        sessionLabel: 'Jun 2024',
-        year: 2024,
-        paperCode: 'CS-701 (GS)',
-        pageImages: [{ pageNumber: 1, alt: 'CS-701 Jun 2024 page 1' }],
-        solvedQuestions: [
-          {
-            id: 'cs701-jun24-q1a',
-            qNo: 'Q1 (a)',
-            unit: 1,
-            marks: 7,
-            questionText: 'Differentiate between Compiler and Interpreter.',
-            solutionSteps: ['Tabulate translation unit, speed, and error reporting.'],
-            diagrams: [],
-          },
-        ],
-      },
-    },
-    null,
-    2,
-  ),
-}
-
-interface ImportResult {
-  summary: {
-    subjectsAdded: number
-    subjectsUpdated: number
-    questionsAdded: number
-    diagramsAdded: number
-    pyqsAdded: number
-  }
-  warnings: string[]
-  committed: boolean
+  ],
 }
 
 export default function BulkImportPage() {
-  const { notify } = useToast()
-  const [raw, setRaw] = useState(TEMPLATES.subject)
-  const [result, setResult] = useState<ImportResult | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const { pushToast } = useToast()
+  const [rawJson, setRawJson] = useState('')
+  const [mode, setMode] = useState<'upsert' | 'replace_children'>('upsert')
+  const [running, setRunning] = useState(false)
+  const [result, setResult] = useState<ImportDryRunResponse | null>(null)
 
-  const runImport = async (dryRun: boolean) => {
-    setError(null)
-    setResult(null)
-    let parsed: unknown
+  async function runImport(dryRun: boolean) {
+    let parsed: Record<string, unknown>
     try {
-      parsed = JSON.parse(raw)
+      parsed = JSON.parse(rawJson) as Record<string, unknown>
+      parsed.mode = mode
     } catch {
-      setError('Invalid JSON syntax.')
+      pushToast('Invalid JSON syntax', 'error')
       return
     }
-    setBusy(true)
+
+    setRunning(true)
     try {
-      const res = await fetch(`/api/import?dryRun=${dryRun ? 'true' : 'false'}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(parsed),
-      })
-      const data = (await res.json()) as ImportResult & { error?: string }
-      if (!res.ok) {
-        setError(data.error ?? 'Validation failed.')
-        return
-      }
-      setResult(data)
-      notify(dryRun ? 'Dry run passed' : 'Import committed to catalog')
-    } catch {
-      setError('Network error.')
+      const res = await apiFetch<ImportDryRunResponse>(
+        `/admin/import/subject?dryRun=${dryRun ? 'true' : 'false'}`,
+        {
+          method: 'POST',
+          body: JSON.stringify(parsed),
+        },
+      )
+      setResult(res)
+      pushToast(
+        dryRun ? 'Dry-run validation passed' : `Committed ${res.subjectSlug} to database`,
+        'success',
+      )
+    } catch (err) {
+      pushToast(err instanceof ApiClientError ? err.message : 'Import failed', 'error')
     } finally {
-      setBusy(false)
+      setRunning(false)
     }
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--lo-accent)]">
-            AI PDF Pipeline Ready
+          <p className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-[var(--lo-accent)]">
+            AI Parsing Pipeline
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-[var(--lo-text)]">
-            Bulk JSON Importer
+            Bulk JSON Subject Importer
           </h1>
         </div>
-
-        <a
-          href="/api/export"
-          className="lo-elevated inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-[var(--lo-text)] hover:border-[var(--lo-accent-border)]"
-        >
-          <Download className="h-3.5 w-3.5" />
-          Download Export JSON
-        </a>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-[10px] uppercase text-[var(--lo-muted)]">
-          Load template:
-        </span>
-        {(
-          [
-            { key: 'subject', label: 'Full Subject' },
-            { key: 'questions', label: 'Questions Batch' },
-            { key: 'pyq', label: 'Solved PYQ Paper' },
-          ] as const
-        ).map((tpl) => (
-          <button
-            key={tpl.key}
-            type="button"
-            onClick={() => {
-              setRaw(TEMPLATES[tpl.key])
-              setResult(null)
-              setError(null)
-            }}
-            className="lo-elevated rounded-lg px-2.5 py-1 font-mono text-[11px] text-[var(--lo-text)] hover:border-[var(--lo-accent-border)]"
-          >
-            {tpl.label}
-          </button>
-        ))}
-
-        <label className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--lo-border-strong)] px-3 py-1 font-mono text-[11px] text-[var(--lo-muted)] hover:text-[var(--lo-text)]">
-          <Upload className="h-3.5 w-3.5" />
-          Load .json file
-          <input
-            type="file"
-            accept="application/json,.json"
-            className="hidden"
-            onChange={async (e) => {
-              const file = e.target.files?.[0]
-              if (!file) return
-              setRaw(await file.text())
-              setResult(null)
-              setError(null)
-            }}
-          />
-        </label>
-      </div>
-
-      <div className="lo-card rounded-xl p-4">
-        <div className="mb-2 flex items-center gap-2 font-mono text-[11px] text-[var(--lo-muted)]">
-          <FileJson className="h-3.5 w-3.5 text-[var(--lo-accent)]" />
-          JSON Payload
-        </div>
-        <textarea
-          rows={18}
-          value={raw}
-          onChange={(e) => setRaw(e.target.value)}
-          spellCheck={false}
-          className="lo-input w-full rounded-lg p-3 font-mono text-xs leading-relaxed"
-        />
-      </div>
-
-      <div className="flex flex-wrap gap-2">
         <button
           type="button"
-          disabled={busy}
-          onClick={() => runImport(true)}
-          className="lo-elevated rounded-lg px-4 py-2 text-xs font-semibold text-[var(--lo-text)] hover:border-[var(--lo-accent-border)] disabled:opacity-60"
+          onClick={() => setRawJson(JSON.stringify(SAMPLE_BUNDLE, null, 2))}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--lo-border-strong)] px-3 text-xs text-[var(--lo-text)]"
         >
-          Validate (Dry Run)
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => runImport(false)}
-          className="rounded-lg px-4 py-2 text-xs font-semibold disabled:opacity-60"
-          style={{ backgroundColor: 'var(--lo-accent)', color: '#100D0B' }}
-        >
-          Commit &amp; Save →
+          <FileJson className="h-3.5 w-3.5" />
+          Load Sample Bundle
         </button>
       </div>
 
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-xl border p-4 text-xs"
-          style={{
-            backgroundColor: 'var(--lo-coral-soft)',
-            borderColor: 'var(--lo-coral)',
-            color: 'var(--lo-coral)',
-          }}
-        >
-          {error}
-        </div>
-      ) : null}
-
-      {result ? (
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <div className="lo-card space-y-3 rounded-xl p-5">
-          <div className="flex items-center gap-2 text-sm font-semibold text-[var(--lo-sage)]">
-            <CheckCircle2 className="h-4 w-4" />
-            {result.committed ? 'Committed to Catalog' : 'Dry Run Validated'}
+          <div className="flex items-center justify-between">
+            <label className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--lo-muted)]">
+              Subject JSON Payload
+            </label>
+            <select
+              value={mode}
+              onChange={(e) => setMode(e.target.value as 'upsert' | 'replace_children')}
+              className="lo-input rounded-md px-2 py-1 font-mono text-[10.5px]"
+            >
+              <option value="upsert">upsert</option>
+              <option value="replace_children">replace_children</option>
+            </select>
           </div>
-          <div className="grid grid-cols-2 gap-2 font-mono text-xs sm:grid-cols-5">
-            <span>+{result.summary.subjectsAdded} Subjects</span>
-            <span>~{result.summary.subjectsUpdated} Updated</span>
-            <span>+{result.summary.questionsAdded} Questions</span>
-            <span>+{result.summary.diagramsAdded} Diagrams</span>
-            <span>+{result.summary.pyqsAdded} PYQs</span>
+          <textarea
+            rows={18}
+            value={rawJson}
+            onChange={(e) => {
+              setRawJson(e.target.value)
+              setResult(null)
+            }}
+            placeholder='Paste parsed subject JSON bundle (up to 5 MB)...'
+            className="lo-input w-full rounded-lg p-3 font-mono text-xs leading-relaxed"
+          />
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={running || !rawJson.trim()}
+              onClick={() => runImport(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--lo-accent-border)] bg-[var(--lo-accent-soft)] px-4 text-xs font-semibold text-[var(--lo-accent)] disabled:opacity-50"
+            >
+              {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+              Validate (Dry Run)
+            </button>
+            <button
+              type="button"
+              disabled={running || !result?.valid}
+              onClick={() => runImport(false)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--lo-accent)] px-4 text-xs font-semibold text-[#100D0B] disabled:opacity-40"
+            >
+              Commit to Database
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
           </div>
-          {result.warnings.length > 0 ? (
-            <div className="space-y-1 border-t border-[var(--lo-border)] pt-3">
-              {result.warnings.map((w) => (
-                <p
-                  key={w}
-                  className="flex items-center gap-1.5 font-mono text-[11px] text-[var(--lo-coral)]"
-                >
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                  {w}
-                </p>
-              ))}
-            </div>
-          ) : null}
         </div>
-      ) : null}
+
+        <div className="lo-card space-y-4 rounded-xl p-5">
+          <h2 className="text-sm font-semibold text-[var(--lo-text)]">Validation Summary</h2>
+          {!result ? (
+            <p className="py-12 text-center text-xs text-[var(--lo-muted)]">
+              Run a dry-run validation to inspect parsed counts and SEO/GEO warnings before writing.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 text-sm font-medium text-[var(--lo-sage)]">
+                <CheckCircle2 className="h-4 w-4" />
+                {result.committed
+                  ? `Committed ${result.subjectSlug} atomically`
+                  : `Dry run valid for ${result.subjectSlug}`}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 font-mono text-xs">
+                {Object.entries(result.summary).map(([key, count]) => (
+                  <div
+                    key={key}
+                    className="flex justify-between rounded-lg border border-[var(--lo-border)] px-3 py-2"
+                  >
+                    <span className="text-[var(--lo-muted)]">{key}</span>
+                    <span className="tabular-nums text-[var(--lo-text)]">{count}</span>
+                  </div>
+                ))}
+              </div>
+
+              {result.warnings.length > 0 ? (
+                <div className="space-y-1.5 rounded-xl border border-[var(--lo-coral)]/30 bg-[var(--lo-coral-soft)] p-3.5">
+                  <p className="flex items-center gap-1.5 font-mono text-[10.5px] font-semibold uppercase text-[var(--lo-coral)]">
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    SEO / GEO Warnings ({result.warnings.length})
+                  </p>
+                  <ul className="list-disc space-y-1 pl-4 text-xs text-[var(--lo-text)]">
+                    {result.warnings.map((w) => (
+                      <li key={w}>{w}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
+              {result.committed ? (
+                <Link
+                  href={`/subjects/${result.subjectSlug}`}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--lo-accent)] px-4 text-xs font-semibold text-[#100D0B]"
+                >
+                  Open {result.subjectSlug} in Studio
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              ) : null}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   )
 }

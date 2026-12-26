@@ -1,32 +1,47 @@
 import { redirect } from 'next/navigation'
-import { verifyAdminSession } from '@/lib/auth'
 import { LoginForm } from '@/components/login-form'
+import { getServerAdminUser } from '@/lib/server-auth'
 
 export default async function LoginPage() {
-  if (await verifyAdminSession()) {
+  const { user, backendOffline } = await getServerAdminUser()
+  if (user) {
     redirect('/')
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[var(--lo-bg)] p-4">
-      <div className="lo-card w-full max-w-sm rounded-2xl p-6 sm:p-8">
-        <div className="mb-6 flex flex-col items-center text-center">
-          <span
-            className="flex h-10 w-10 items-center justify-center rounded-xl font-mono text-sm font-bold"
-            style={{ backgroundColor: 'var(--lo-coral)', color: '#FFFFFF' }}
-          >
-            LO
-          </span>
-          <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--lo-accent)]">
+    <main className="flex min-h-screen items-center justify-center bg-[var(--lo-bg)] px-4 py-12">
+      <div className="lo-card w-full max-w-md rounded-2xl p-8">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--lo-coral)] font-mono text-xs font-bold text-[#100D0B]">
+              LO
+            </span>
+            <span className="text-base font-semibold tracking-tight text-[var(--lo-text)]">
+              lastoption
+            </span>
+          </div>
+          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--lo-accent)]">
             Founder Console · Private
-          </p>
-          <h1 className="mt-1.5 text-xl font-bold tracking-tight text-[var(--lo-text)]">
-            lastoption Admin
-          </h1>
-          <p className="mt-1 text-xs text-[var(--lo-muted)]">
-            Internal catalog, diagram studio &amp; PYQ operations.
-          </p>
+          </span>
         </div>
+
+        <h1 className="mt-6 text-2xl font-bold tracking-tight text-[var(--lo-text)]">
+          Sign in to console
+        </h1>
+        <p className="mt-1.5 text-sm text-[var(--lo-muted)]">
+          Authenticated via Argon2id opaque session cookies on LastOption API.
+        </p>
+
+        {backendOffline ? (
+          <div className="mt-5 rounded-xl border border-[var(--lo-coral)]/40 bg-[var(--lo-coral-soft)] px-4 py-3 text-xs text-[var(--lo-coral)]">
+            Backend API appears unreachable at{' '}
+            <code className="font-mono">
+              {process.env.BACKEND_API_URL || 'http://localhost:4000'}
+            </code>
+            . Start <code className="font-mono">lastOption_backend</code> first.
+          </div>
+        ) : null}
+
         <LoginForm />
       </div>
     </main>

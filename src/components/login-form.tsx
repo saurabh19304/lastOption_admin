@@ -1,97 +1,114 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, Eye, EyeOff, Loader2, Lock } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, Loader2 } from 'lucide-react'
+import { ApiClientError, apiFetch } from '@/lib/api-client'
+import type { AdminUser } from '@/lib/api-types'
 
 export function LoginForm() {
   const router = useRouter()
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [show, setShow] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const handleSubmit = async (e: FormEvent) => {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setError(null)
-    setLoading(true)
+    setSubmitting(true)
     try {
-      const res = await fetch('/api/auth/login', {
+      await apiFetch<{ user: AdminUser }>('/auth/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
       })
-      const data = (await res.json()) as { ok?: boolean; error?: string }
-      if (!res.ok) {
-        setError(data.error ?? 'Invalid password.')
-        return
-      }
       router.push('/')
       router.refresh()
-    } catch {
-      setError('Network error. Try again.')
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        if (err.status === 429) {
+          setError('Too many login attempts. Please wait 15 minutes and try again.')
+        } else {
+          setError(err.message)
+        }
+      } else {
+        setError('Could not connect to the backend API.')
+      }
     } finally {
-      setLoading(false)
+      setSubmitting(false)
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-[var(--lo-coral)]/40 bg-[var(--lo-coral-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--lo-coral)]"
+        >
+          {error}
+        </div>
+      ) : null}
+
+      <div>
+        <label
+          htmlFor="admin-email"
+          className="block font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--lo-muted)]"
+        >
+          Email
+        </label>
+        <input
+          id="admin-email"
+          type="email"
+          required
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="founder@lastoption.in"
+          className="lo-input mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
+        />
+      </div>
+
       <div>
         <label
           htmlFor="admin-password"
-          className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--lo-muted)]"
+          className="block font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--lo-muted)]"
         >
-          Founder Password
+          Password
         </label>
-        <div className="relative">
-          <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--lo-muted)]" />
+        <div className="relative mt-1.5">
           <input
             id="admin-password"
-            type={show ? 'text' : 'password'}
+            type={showPassword ? 'text' : 'password'}
+            required
+            autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            required
-            autoFocus
-            placeholder="Enter console password"
-            className="lo-input h-11 w-full rounded-xl pl-10 pr-10 text-sm"
+            placeholder="Enter password"
+            className="lo-input w-full rounded-xl px-3.5 py-2.5 pr-10 text-sm"
           />
           <button
             type="button"
-            onClick={() => setShow((prev) => !prev)}
-            aria-label={show ? 'Hide password' : 'Show password'}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--lo-muted)] hover:text-[var(--lo-text)]"
+            onClick={() => setShowPassword((prev) => !prev)}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            className="absolute inset-y-0 right-0 inline-flex w-10 items-center justify-center text-[var(--lo-muted)] hover:text-[var(--lo-text)]"
           >
-            {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>
         </div>
       </div>
 
-      {error ? (
-        <p
-          role="alert"
-          className="rounded-lg border px-3 py-2 text-xs"
-          style={{
-            backgroundColor: 'var(--lo-coral-soft)',
-            borderColor: 'var(--lo-coral)',
-            color: 'var(--lo-coral)',
-          }}
-        >
-          {error}
-        </p>
-      ) : null}
-
       <button
         type="submit"
-        disabled={loading}
-        className="flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60"
-        style={{ backgroundColor: 'var(--lo-accent)', color: '#100D0B' }}
+        disabled={submitting}
+        className="mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--lo-accent)] px-4 text-sm font-semibold text-[#100D0B] transition-opacity hover:opacity-90 disabled:opacity-60"
       >
-        {loading ? (
+        {submitting ? (
           <Loader2 className="h-4 w-4 animate-spin" />
         ) : (
           <>
-            Enter Console
+            Sign In
             <ArrowRight className="h-4 w-4" />
           </>
         )}

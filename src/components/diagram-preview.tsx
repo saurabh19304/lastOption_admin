@@ -2,160 +2,136 @@
 
 import { useEffect, useState } from 'react'
 import { Maximize2, X } from 'lucide-react'
-import type { DiagramAsset } from '@/lib/schema'
+import type { DiagramRenderMode } from '@/lib/api-types'
 
 export interface DiagramPreviewProps {
-  diagram: DiagramAsset
-  /** Show side-by-side Dark + Light verification boxes (ideal inside the editor). */
-  sideBySide?: boolean
+  title: string
+  alt: string
+  caption?: string
+  src?: string | null
+  svgMarkup?: string | null
+  renderMode: DiagramRenderMode
 }
 
 export function DiagramPreview({
-  diagram,
-  sideBySide = false,
+  title,
+  alt,
+  caption,
+  src,
+  svgMarkup,
+  renderMode,
 }: DiagramPreviewProps) {
-  const [open, setOpen] = useState(false)
+  const [zoomed, setZoomed] = useState(false)
 
   useEffect(() => {
-    if (!open) return
+    if (!zoomed) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') setZoomed(false)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open])
+  }, [zoomed])
 
-  const renderInner = (mode: 'dark' | 'light') => {
-    const isLineArt = diagram.renderMode === 'line-art'
-    const isPaper = diagram.renderMode === 'framed-paper'
-
-    const bg = isPaper
-      ? '#F7F3EC'
-      : mode === 'dark'
-        ? '#181310'
-        : '#FCFBF8'
-
-    const styleVars =
-      mode === 'dark'
-        ? ({
-            '--lo-text': '#F3ECE2',
-            '--lo-muted': '#A89B8C',
-            '--lo-accent': '#E0A96D',
-            '--lo-accent-soft': 'rgba(224,169,109,0.14)',
-            '--lo-accent-border': 'rgba(224,169,109,0.34)',
-            '--lo-surface': '#181310',
-            '--lo-elevated': '#211A16',
-            '--lo-border-strong': 'rgba(243,236,226,0.18)',
-          } as React.CSSProperties)
-        : ({
-            '--lo-text': '#231A14',
-            '--lo-muted': '#6E5D50',
-            '--lo-accent': '#9A5B25',
-            '--lo-accent-soft': 'rgba(154,91,37,0.10)',
-            '--lo-accent-border': 'rgba(154,91,37,0.28)',
-            '--lo-surface': '#EFE9DF',
-            '--lo-elevated': '#FCFBF8',
-            '--lo-border-strong': 'rgba(35,26,20,0.18)',
-          } as React.CSSProperties)
+  function renderVisual(mode: 'dark' | 'light') {
+    const isDark = mode === 'dark'
+    const bg =
+      renderMode === 'framed-paper'
+        ? '#FCFBF8'
+        : isDark
+          ? '#181310'
+          : '#FCFBF8'
+    const color = isDark && renderMode !== 'framed-paper' ? '#F3ECE2' : '#231A14'
+    const invertImg = isDark && renderMode === 'line-art'
 
     return (
       <div
-        style={{ backgroundColor: bg, ...styleVars }}
-        className="relative overflow-hidden rounded-lg border border-[var(--lo-border)] p-3"
+        className="flex min-h-[120px] items-center justify-center rounded-lg border border-[var(--lo-border)] p-4"
+        style={{ backgroundColor: bg, color }}
       >
-        <span className="mb-1.5 inline-block font-mono text-[9.5px] uppercase tracking-[0.14em] text-[var(--lo-muted)]">
-          {mode === 'dark' ? 'Dark Mode' : 'Light Mode'} · {diagram.renderMode}
-        </span>
-
-        {diagram.svgMarkup ? (
+        {svgMarkup ? (
           <div
-            aria-label={diagram.alt}
-            dangerouslySetInnerHTML={{ __html: diagram.svgMarkup }}
-            className="w-full overflow-x-auto"
+            className="w-full max-w-full overflow-x-auto [&_svg]:mx-auto [&_svg]:max-h-40 [&_svg]:w-auto"
+            dangerouslySetInnerHTML={{ __html: svgMarkup }}
           />
-        ) : diagram.src ? (
+        ) : src ? (
           <img
-            src={diagram.src}
-            alt={diagram.alt}
-            className="mx-auto max-h-56 w-full object-contain"
+            src={src}
+            alt={alt}
+            className="max-h-40 w-auto rounded object-contain"
             style={
-              isLineArt && mode === 'dark'
+              invertImg
                 ? { filter: 'invert(0.92) hue-rotate(180deg) contrast(1.06)' }
                 : undefined
             }
           />
         ) : (
-          <div className="flex h-28 items-center justify-center text-xs text-[var(--lo-muted)]">
-            Upload an image, paste a URL, or paste inline SVG markup.
-          </div>
+          <p className="font-mono text-[11px] opacity-60">No SVG or image source yet</p>
         )}
       </div>
     )
   }
 
   return (
-    <>
-      <figure className="lo-elevated rounded-xl p-3">
-        <div
-          className={
-            sideBySide ? 'grid gap-3 md:grid-cols-2' : 'grid gap-3'
-          }
-        >
-          {renderInner('dark')}
-          {sideBySide ? renderInner('light') : null}
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <p className="text-xs font-medium text-[var(--lo-text)]">{title}</p>
+          {caption ? <p className="text-[11px] text-[var(--lo-muted)]">{caption}</p> : null}
         </div>
-        <figcaption className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="min-w-0">
-            <span className="font-semibold text-[var(--lo-text)]">
-              {diagram.title}
-            </span>{' '}
-            <span className="text-[var(--lo-muted)]">— {diagram.caption}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--lo-border-strong)] px-2 py-1 font-mono text-[10px] text-[var(--lo-muted)] hover:text-[var(--lo-accent)]"
-          >
-            <Maximize2 className="h-3 w-3" />
-            Zoom
-          </button>
-        </figcaption>
-      </figure>
+        <button
+          type="button"
+          onClick={() => setZoomed(true)}
+          className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--lo-border)] px-2 font-mono text-[10px] text-[var(--lo-muted)] hover:text-[var(--lo-text)]"
+        >
+          <Maximize2 className="h-3 w-3" />
+          Zoom
+        </button>
+      </div>
 
-      {open ? (
+      {/* Dual-theme side-by-side verification */}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="space-y-1">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--lo-muted)]">
+            Dark Mode ({renderMode})
+          </span>
+          {renderVisual('dark')}
+        </div>
+        <div className="space-y-1">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--lo-muted)]">
+            Light Mode ({renderMode})
+          </span>
+          {renderVisual('light')}
+        </div>
+      </div>
+
+      {zoomed ? (
         <div
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setOpen(false)}
-          className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6 backdrop-blur-xs"
+          onClick={() => setZoomed(false)}
         >
           <div
+            className="lo-card relative w-full max-w-4xl space-y-4 rounded-2xl p-6"
             onClick={(e) => e.stopPropagation()}
-            className="lo-card w-full max-w-4xl rounded-2xl p-4 sm:p-6"
           >
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold text-[var(--lo-text)]">
-                  {diagram.title}
-                </p>
-                <p className="text-xs text-[var(--lo-muted)]">{diagram.caption}</p>
-              </div>
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-[var(--lo-text)]">{title}</h3>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
-                aria-label="Close diagram zoom"
-                className="rounded-lg border border-[var(--lo-border-strong)] p-1.5 text-[var(--lo-text)]"
+                onClick={() => setZoomed(false)}
+                aria-label="Close lightbox"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--lo-border)]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="grid gap-3 md:grid-cols-2">
-              {renderInner('dark')}
-              {renderInner('light')}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {renderVisual('dark')}
+              {renderVisual('light')}
             </div>
+            {caption ? <p className="text-xs text-[var(--lo-muted)]">{caption}</p> : null}
           </div>
         </div>
       ) : null}
-    </>
+    </div>
   )
 }

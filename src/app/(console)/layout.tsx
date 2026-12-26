@@ -1,24 +1,25 @@
 import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
-import { verifyAdminSession } from '@/lib/auth'
-import { getDashboardStats } from '@/lib/store'
-import { AdminShell } from '@/components/admin-shell'
+import { AdminUserProvider } from '@/components/admin-user-provider'
+import { ConsoleShell } from '@/components/console-shell'
+import { ToastProvider } from '@/components/toast-provider'
+import type { OpsOverviewResponse } from '@/lib/api-types'
+import { getServerAdminUser, serverApiFetch } from '@/lib/server-auth'
 
-export default async function ConsoleLayout({
-  children,
-}: {
-  children: ReactNode
-}) {
-  const authed = await verifyAdminSession()
-  if (!authed) {
+export default async function ConsoleLayout({ children }: { children: ReactNode }) {
+  const { user } = await getServerAdminUser()
+  if (!user) {
     redirect('/login')
   }
 
-  const stats = await getDashboardStats()
+  const overview = await serverApiFetch<OpsOverviewResponse>('/admin/ops/overview')
+  const openFeedbackCount = overview?.kpis.openFeedbackCount ?? 0
 
   return (
-    <AdminShell openFeedbackCount={stats.openFeedback}>
-      {children}
-    </AdminShell>
+    <AdminUserProvider user={user}>
+      <ToastProvider>
+        <ConsoleShell openFeedbackCount={openFeedbackCount}>{children}</ConsoleShell>
+      </ToastProvider>
+    </AdminUserProvider>
   )
 }
