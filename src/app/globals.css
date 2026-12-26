@@ -1,0 +1,116 @@
+@import "tailwindcss";
+@custom-variant light (&:where(.light, .light *));
+
+:root {
+  --lo-bg: #100D0B;
+  --lo-surface: #181310;
+  --lo-elevated: #211A16;
+  --lo-text: #F3ECE2;
+  --lo-muted: #A89B8C;
+  --lo-accent: #E0A96D;
+  --lo-accent-soft: rgba(224, 169, 109, 0.14);
+  --lo-accent-border: rgba(224, 169, 109, 0.34);
+  --lo-coral: #FF5A36;
+  --lo-coral-soft: rgba(255, 90, 54, 0.13);
+  --lo-sage: #7FB685;
+  --lo-sage-soft: rgba(127, 182, 133, 0.14);
+  --lo-border: rgba(243, 236, 226, 0.09);
+  --lo-border-strong: rgba(243, 236, 226, 0.16);
+  --lo-card-shadow: inset 0 1px 0 rgba(243, 236, 226, 0.07), 0 12px 28px -14px rgba(0, 0, 0, 0.72);
+}
+
+html.light {
+  --lo-bg: #F7F3EC;
+  --lo-surface: #EFE9DF;
+  --lo-elevated: #FCFBF8;
+  --lo-text: #231A14;
+  --lo-muted: #6E5D50;
+  --lo-accent: #9A5B25;
+  --lo-accent-soft: rgba(154, 91, 37, 0.10);
+  --lo-accent-border: rgba(154, 91, 37, 0.28);
+  --lo-coral: #D9381E;
+  --lo-coral-soft: rgba(217, 56, 30, 0.10);
+  --lo-sage: #2F6F4E;
+  --lo-sage-soft: rgba(47, 111, 78, 0.10);
+  --lo-border: rgba(35, 26, 20, 0.10);
+  --lo-border-strong: rgba(35, 26, 20, 0.18);
+  --lo-card-shadow: 0 2px 10px rgba(35, 26, 20, 0.05);
+}
+
+@theme inline {
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-reading: var(--font-newsreader), ui-serif, Georgia, serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+}
+
+* {
+  border-color: var(--lo-border);
+}
+
+html,
+body {
+  background-color: var(--lo-bg);
+  color: var(--lo-text);
+  font-family: var(--font-display);
+  -webkit-font-smoothing: antialiased;
+}
+
+.lo-card {
+  background-color: var(--lo-surface);
+  border: 1px solid var(--lo-border);
+  box-shadow: var(--lo-card-shadow);
+}
+
+html.light .lo-card {
+  background-color: var(--lo-elevated);
+}
+
+.lo-elevated {
+  background-color: var(--lo-elevated);
+  border: 1px solid var(--lo-border-strong);
+}
+
+.lo-input {
+  background-color: var(--lo-elevated);
+  border: 1px solid var(--lo-border-strong);
+  color: var(--lo-text);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.lo-input:focus {
+  outline: none;
+  border-color: var(--lo-accent);
+  box-shadow: 0 0 0 2px var(--lo-accent-soft);
+}
+
+.lo-input::placeholder {
+  color: var(--lo-muted);
+  opacity: 0.78;
+}
+
+/* Dark-mode safe line-art diagram inversion */
+.lo-diagram-line-art {
+  background-color: #181310;
+}
+.lo-diagram-line-art[data-invert="true"] img {
+  filter: invert(0.92) hue-rotate(180deg) contrast(1.06);
+}
+html.light .lo-diagram-line-art {
+  background-color: #FCFBF8;
+}
+html.light .lo-diagram-line-art img {
+  filter: none;
+}
+
+/* Subtle custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--lo-bg);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--lo-border-strong);
+  border-radius: 9999px;
+}
