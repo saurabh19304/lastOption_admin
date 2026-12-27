@@ -297,6 +297,30 @@ export interface FeedbackItem {
   } | null
 }
 
+export interface AdminTeamMember {
+  id: string
+  slug: string
+  name: string
+  role: string
+  craft: string
+  ownership: string
+  bio: string
+  photoUrl: string | null
+  photoStorageKey: string | null
+  initials: string
+  tier: 'core' | 'operations'
+  links: {
+    github?: string | null
+    linkedin?: string | null
+    x?: string | null
+    website?: string | null
+  }
+  sortOrder: number
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
+}
+
 export interface FeedbackListResponse {
   items: FeedbackItem[]
   pagination: {

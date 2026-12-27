@@ -16,6 +16,7 @@ import {
   MessageSquare,
   Moon,
   Sun,
+  Users,
   X,
 } from 'lucide-react'
 import { apiFetch } from '@/lib/api-client'
@@ -28,6 +29,7 @@ const NAV_ITEMS = [
   { href: '/listings', label: 'Listings & Timetable', icon: CalendarDays },
   { href: '/import', label: 'Bulk JSON Import', icon: FileJson },
   { href: '/media', label: 'Media Library', icon: ImageIcon },
+  { href: '/team', label: 'Team Roster', icon: Users },
   { href: '/feedback', label: 'Feedback Queue', icon: MessageSquare, showBadge: true },
   { href: '/ops', label: 'Ops & Sessions', icon: Activity },
 ] as const

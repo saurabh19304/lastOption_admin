@@ -4,22 +4,25 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   ExternalLink,
   Loader2,
   Plus,
   Save,
   Trash2,
-  Upload,
 } from 'lucide-react'
 import { useAdminUser } from '@/components/admin-user-provider'
 import { DiagramPreview } from '@/components/diagram-preview'
 import { PrecisionTickMeter } from '@/components/precision-tick-meter'
 import { useToast } from '@/components/toast-provider'
+import { UploadDropzone } from '@/components/upload-dropzone'
 import { ApiClientError, apiFetch, uploadFileToR2 } from '@/lib/api-client'
 import {
   RGPV_BRANCHES,
   type AdminDiagram,
+  type AdminPyqPageImage,
   type AdminPyqPaper,
   type AdminQuestion,
   type AdminRevisionBlock,
@@ -66,8 +69,19 @@ export default function SubjectStudioPage() {
   const [newQAnswers, setNewQAnswers] = useState('')
   const [newQHinglish, setNewQHinglish] = useState('')
 
+  // Tab 2 inline question edit states
+  const [editingQId, setEditingQId] = useState<string | null>(null)
+  const [editQUnit, setEditQUnit] = useState(1)
+  const [editQMarks, setEditQMarks] = useState(14)
+  const [editQMinutes, setEditQMinutes] = useState(15)
+  const [editQSessions, setEditQSessions] = useState('')
+  const [editQText, setEditQText] = useState('')
+  const [editQAnswers, setEditQAnswers] = useState('')
+  const [editQHinglish, setEditQHinglish] = useState('')
+
   // Diagram quick-add state
   const [diagTargetQ, setDiagTargetQ] = useState<string>('')
+  const [diagTargetItemId, setDiagTargetItemId] = useState<string>('')
   const [diagTitle, setDiagTitle] = useState('')
   const [diagCaption, setDiagCaption] = useState('')
   const [diagAlt, setDiagAlt] = useState('')
@@ -76,12 +90,27 @@ export default function SubjectStudioPage() {
   const [diagMode, setDiagMode] = useState<DiagramRenderMode>('themed-svg')
   const [diagStorageKey, setDiagStorageKey] = useState<string | null>(null)
 
+  // Tab 3 inline solved item edit states
+  const [editingItemId, setEditingItemId] = useState<string | null>(null)
+  const [editItemQNo, setEditItemQNo] = useState('')
+  const [editItemUnit, setEditItemUnit] = useState(1)
+  const [editItemMarks, setEditItemMarks] = useState(7)
+  const [editItemText, setEditItemText] = useState('')
+  const [editItemSteps, setEditItemSteps] = useState('')
+  const [editItemTip, setEditItemTip] = useState('')
+
   // Tab 3 states
   const [activePaperId, setActivePaperId] = useState<string>('')
   const [newPaperSlug, setNewPaperSlug] = useState('')
   const [newPaperLabel, setNewPaperLabel] = useState('')
   const [newPaperYear, setNewPaperYear] = useState(2025)
   const [newPaperCode, setNewPaperCode] = useState('')
+  const [paperStatus, setPaperStatus] = useState<PublishStatus>('draft')
+  const [paperPdfUrl, setPaperPdfUrl] = useState('')
+  const [paperPdfStorageKey, setPaperPdfStorageKey] = useState<string | null>(null)
+  const [paperPageImages, setPaperPageImages] = useState<AdminPyqPageImage[]>([])
+  const [paperSaving, setPaperSaving] = useState(false)
+  const [paperUploading, setPaperUploading] = useState(false)
   const [newItemQNo, setNewItemQNo] = useState('Q1 (a)')
   const [newItemUnit, setNewItemUnit] = useState(1)
   const [newItemMarks, setNewItemMarks] = useState(7)
@@ -119,9 +148,19 @@ export default function SubjectStudioPage() {
     }
   }, [slug, activePaperId, pushToast])
 
+  const activePaper = detail?.pyqPapers.find((p) => p.id === activePaperId) ?? detail?.pyqPapers[0]
+
   useEffect(() => {
     void loadDetail()
   }, [loadDetail])
+
+  useEffect(() => {
+    if (!activePaper) return
+    setPaperStatus(activePaper.status)
+    setPaperPdfUrl(activePaper.pdfPublicUrl ?? '')
+    setPaperPdfStorageKey(activePaper.pdfStorageKey ?? null)
+    setPaperPageImages(activePaper.pageImages ?? [])
+  }, [activePaper])
 
   async function handleStatusChange(next: PublishStatus) {
     try {
@@ -230,6 +269,49 @@ export default function SubjectStudioPage() {
     }
   }
 
+  function startEditQuestion(q: AdminQuestion) {
+    setEditingQId(q.id)
+    setEditQUnit(q.unitNumber)
+    setEditQMarks(q.marks)
+    setEditQMinutes(q.estMinutes)
+    setEditQSessions(q.sessions.join(', '))
+    setEditQText(q.questionText)
+    setEditQAnswers(q.answerPoints.join('\n'))
+    setEditQHinglish(q.hinglishPoints.join('\n'))
+  }
+
+  async function handleSaveQuestionEdit(qId: string) {
+    try {
+      const sessions = editQSessions
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+      await apiFetch(`/admin/subjects/${slug}/questions/${qId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          unitNumber: editQUnit,
+          marks: editQMarks,
+          estMinutes: editQMinutes,
+          sessions,
+          questionText: editQText.trim(),
+          answerPoints: editQAnswers
+            .split('\n')
+            .map((s) => s.trim())
+            .filter(Boolean),
+          hinglishPoints: editQHinglish
+            .split('\n')
+            .map((s) => s.trim())
+            .filter(Boolean),
+        }),
+      })
+      setEditingQId(null)
+      pushToast('Question & answer updated', 'success')
+      void loadDetail()
+    } catch (err) {
+      pushToast(err instanceof ApiClientError ? err.message : 'Update failed', 'error')
+    }
+  }
+
   async function handleDeleteQuestion(qId: string) {
     try {
       await apiFetch(`/admin/subjects/${slug}/questions/${qId}`, { method: 'DELETE' })
@@ -245,12 +327,12 @@ export default function SubjectStudioPage() {
       const res = await uploadFileToR2(file, 'diagram', slug)
       setDiagUrl(res.publicUrl)
       setDiagStorageKey(res.storageKey)
-      pushToast('Uploaded to Cloudflare R2', 'success')
+      pushToast('Diagram image uploaded', 'success')
     } catch (err) {
       pushToast(
         err instanceof ApiClientError
           ? err.code === 'R2_NOT_CONFIGURED'
-            ? 'R2 not configured — paste an external URL or inline SVG instead.'
+            ? 'Storage not configured — paste an external URL or inline SVG instead.'
             : err.message
           : 'Upload failed',
         'error',
@@ -260,15 +342,16 @@ export default function SubjectStudioPage() {
 
   async function handleAttachDiagram(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!diagTargetQ) {
-      pushToast('Select a question first', 'error')
+    if (!diagTargetQ && !diagTargetItemId) {
+      pushToast('Select a question or PYQ solved item first', 'error')
       return
     }
     try {
       await apiFetch(`/admin/subjects/${slug}/diagrams`, {
         method: 'POST',
         body: JSON.stringify({
-          questionId: diagTargetQ,
+          questionId: diagTargetQ || null,
+          pyqSolvedItemId: diagTargetItemId || null,
           title: diagTitle.trim(),
           caption: diagCaption.trim(),
           alt: diagAlt.trim(),
@@ -284,6 +367,8 @@ export default function SubjectStudioPage() {
       setDiagUrl('')
       setDiagSvg('')
       setDiagStorageKey(null)
+      setDiagTargetQ('')
+      setDiagTargetItemId('')
       pushToast('Diagram attached', 'success')
       void loadDetail()
     } catch (err) {
@@ -323,6 +408,163 @@ export default function SubjectStudioPage() {
       void loadDetail()
     } catch (err) {
       pushToast(err instanceof ApiClientError ? err.message : 'Create paper failed', 'error')
+    }
+  }
+
+  async function handleSavePaper(overrides?: {
+    status?: PublishStatus
+    pdfPublicUrl?: string | null
+    pdfStorageKey?: string | null
+    pageImages?: AdminPyqPageImage[]
+  }) {
+    if (!activePaper) return
+    setPaperSaving(true)
+    try {
+      const nextImages = (overrides?.pageImages ?? paperPageImages).map((img, idx) => ({
+        pageNumber: idx + 1,
+        ...(img.storageKey ? { storageKey: img.storageKey } : {}),
+        ...(img.url ? { url: img.url } : {}),
+        alt: img.alt.trim() || `${code} ${activePaper.sessionLabel} page ${idx + 1}`,
+        ...(img.caption?.trim() ? { caption: img.caption.trim() } : {}),
+      }))
+      const rawPdfUrl = overrides?.pdfPublicUrl !== undefined ? overrides.pdfPublicUrl : paperPdfUrl.trim() || null
+      await apiFetch(`/admin/subjects/${slug}/pyqs/${activePaper.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: overrides?.status ?? paperStatus,
+          pdfPublicUrl: rawPdfUrl,
+          pdfStorageKey: overrides?.pdfStorageKey !== undefined ? overrides.pdfStorageKey : paperPdfStorageKey,
+          pageImages: nextImages,
+        }),
+      })
+      pushToast(
+        overrides?.status ? `Paper status set to ${overrides.status}` : 'PYQ paper saved',
+        'success',
+      )
+      void loadDetail()
+    } catch (err) {
+      pushToast(err instanceof ApiClientError ? err.message : 'Failed to save paper', 'error')
+    } finally {
+      setPaperSaving(false)
+    }
+  }
+
+  async function handleDeletePaper() {
+    if (!activePaper) return
+    try {
+      await apiFetch(`/admin/subjects/${slug}/pyqs/${activePaper.id}`, { method: 'DELETE' })
+      setActivePaperId('')
+      pushToast('PYQ paper deleted', 'success')
+      void loadDetail()
+    } catch (err) {
+      pushToast(err instanceof ApiClientError ? err.message : 'Delete paper failed', 'error')
+    }
+  }
+
+  async function handleUploadPaperPdf(file: File) {
+    if (!activePaper) return
+    setPaperUploading(true)
+    try {
+      const res = await uploadFileToR2(file, 'pyq-pdf', slug)
+      setPaperPdfUrl(res.publicUrl)
+      setPaperPdfStorageKey(res.storageKey)
+      pushToast('PDF uploaded — click Save Paper to persist', 'success')
+    } catch (err) {
+      pushToast(err instanceof ApiClientError ? err.message : 'PDF upload failed', 'error')
+    } finally {
+      setPaperUploading(false)
+    }
+  }
+
+  async function handleUploadPaperScans(files: File[]) {
+    if (!activePaper || files.length === 0) return
+    setPaperUploading(true)
+    try {
+      const uploaded: AdminPyqPageImage[] = []
+      const baseIndex = paperPageImages.length
+      for (const file of files) {
+        const res = await uploadFileToR2(file, 'pyq-scan', slug)
+        uploaded.push({
+          pageNumber: baseIndex + uploaded.length + 1,
+          storageKey: res.storageKey,
+          url: res.publicUrl,
+          alt: `${code} ${activePaper.sessionLabel} paper page ${baseIndex + uploaded.length + 1}`,
+        })
+      }
+      setPaperPageImages((prev) => [...prev, ...uploaded])
+      pushToast(`Uploaded ${uploaded.length} scan${uploaded.length === 1 ? '' : 's'} — click Save Paper`, 'success')
+    } catch (err) {
+      pushToast(err instanceof ApiClientError ? err.message : 'Scan upload failed', 'error')
+    } finally {
+      setPaperUploading(false)
+    }
+  }
+
+  function movePaperImage(index: number, direction: -1 | 1) {
+    setPaperPageImages((prev) => {
+      const target = index + direction
+      if (target < 0 || target >= prev.length) return prev
+      const copy = [...prev]
+      const current = copy[index]
+      const swapped = copy[target]
+      if (!current || !swapped) return prev
+      copy[index] = swapped
+      copy[target] = current
+      return copy.map((img, idx) => ({ ...img, pageNumber: idx + 1 }))
+    })
+  }
+
+  function removePaperImage(index: number) {
+    setPaperPageImages((prev) =>
+      prev.filter((_, i) => i !== index).map((img, idx) => ({ ...img, pageNumber: idx + 1 })),
+    )
+  }
+
+  function startEditSolvedItem(item: AdminPyqPaper['solvedItems'][number]) {
+    setEditingItemId(item.id)
+    setEditItemQNo(item.qNo)
+    setEditItemUnit(item.unitNumber)
+    setEditItemMarks(item.marks)
+    setEditItemText(item.questionText)
+    setEditItemSteps(item.solutionSteps.join('\n'))
+    setEditItemTip(item.examTip ?? '')
+  }
+
+  async function handleSaveSolvedItemEdit(itemId: string) {
+    if (!activePaper) return
+    try {
+      await apiFetch(`/admin/subjects/${slug}/pyqs/${activePaper.id}/items/${itemId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          qNo: editItemQNo.trim(),
+          unitNumber: editItemUnit,
+          marks: editItemMarks,
+          questionText: editItemText.trim(),
+          solutionSteps: editItemSteps
+            .split('\n')
+            .map((s) => s.trim())
+            .filter(Boolean),
+          examTip: editItemTip.trim() || null,
+        }),
+      })
+      setEditingItemId(null)
+      pushToast('Solved item updated', 'success')
+      void loadDetail()
+    } catch (err) {
+      pushToast(err instanceof ApiClientError ? err.message : 'Update failed', 'error')
+    }
+  }
+
+  async function handleDeleteSolvedItem(itemId: string) {
+    if (!activePaper) return
+    try {
+      await apiFetch(`/admin/subjects/${slug}/pyqs/${activePaper.id}/items/${itemId}`, {
+        method: 'DELETE',
+      })
+      pushToast('Solved item removed', 'success')
+      void loadDetail()
+    } catch (err) {
+      pushToast(err instanceof ApiClientError ? err.message : 'Delete failed', 'error')
     }
   }
 
@@ -392,7 +634,6 @@ export default function SubjectStudioPage() {
     )
   }
 
-  const activePaper = detail.pyqPapers.find((p) => p.id === activePaperId) ?? detail.pyqPapers[0]
   const totalWeight = units.reduce((acc, u) => acc + u.weightPercent, 0)
   const filteredQuestions: AdminQuestion[] = detail.questions.filter(
     (q) => unitFilter === 'all' || q.unitNumber === unitFilter,
@@ -862,6 +1103,7 @@ export default function SubjectStudioPage() {
           <div className="space-y-3">
             {filteredQuestions.map((q) => {
               const attached: AdminDiagram[] = detail.diagrams.filter((d) => d.questionId === q.id)
+              const isEditing = editingQId === q.id
               return (
                 <article key={q.id} className="lo-card space-y-3 rounded-xl p-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -871,20 +1113,127 @@ export default function SubjectStudioPage() {
                       <span className="text-[var(--lo-muted)]">
                         {q.marks}m · {q.estMinutes} min
                       </span>
+                      {q.sessions.length > 0 ? (
+                        <span className="text-[var(--lo-muted)]">· {q.sessions.join(', ')}</span>
+                      ) : null}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteQuestion(q.id)}
-                      className="text-xs text-[var(--lo-coral)] hover:opacity-80"
-                    >
-                      Delete
-                    </button>
+                    <div className="flex items-center gap-3 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDiagTargetQ(q.id)
+                          setDiagTargetItemId('')
+                        }}
+                        className="text-[var(--lo-accent)] hover:underline"
+                      >
+                        + Diagram
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => (isEditing ? setEditingQId(null) : startEditQuestion(q))}
+                        className="text-[var(--lo-text)] hover:text-[var(--lo-accent)]"
+                      >
+                        {isEditing ? 'Cancel' : 'Edit'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteQuestion(q.id)}
+                        className="text-[var(--lo-coral)] hover:opacity-80"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
-                  <p className="font-reading text-base leading-relaxed text-[var(--lo-text)]">
-                    {q.questionText}
-                  </p>
+
+                  {isEditing ? (
+                    <div className="space-y-2 border-t border-[var(--lo-border)] pt-3">
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        <input
+                          type="number"
+                          min={1}
+                          max={5}
+                          value={editQUnit}
+                          onChange={(e) => setEditQUnit(Number(e.target.value))}
+                          className="lo-input rounded-lg px-2 py-1 text-xs"
+                          title="Unit"
+                        />
+                        <input
+                          type="number"
+                          value={editQMarks}
+                          onChange={(e) => setEditQMarks(Number(e.target.value))}
+                          className="lo-input rounded-lg px-2 py-1 text-xs"
+                          title="Marks"
+                        />
+                        <input
+                          type="number"
+                          value={editQMinutes}
+                          onChange={(e) => setEditQMinutes(Number(e.target.value))}
+                          className="lo-input rounded-lg px-2 py-1 text-xs"
+                          title="Est minutes"
+                        />
+                        <input
+                          value={editQSessions}
+                          onChange={(e) => setEditQSessions(e.target.value)}
+                          placeholder="Dec 2024, Jun 2023"
+                          className="lo-input rounded-lg px-2 py-1 text-xs"
+                          title="Sessions (auto-computes askedCount)"
+                        />
+                      </div>
+                      <textarea
+                        rows={2}
+                        value={editQText}
+                        onChange={(e) => setEditQText(e.target.value)}
+                        className="lo-input w-full rounded-lg px-2.5 py-1.5 text-xs"
+                        placeholder="Question prompt..."
+                      />
+                      <textarea
+                        rows={4}
+                        value={editQAnswers}
+                        onChange={(e) => setEditQAnswers(e.target.value)}
+                        className="lo-input w-full rounded-lg px-2.5 py-1.5 text-xs"
+                        placeholder="English answer points (one per line)..."
+                      />
+                      <textarea
+                        rows={3}
+                        value={editQHinglish}
+                        onChange={(e) => setEditQHinglish(e.target.value)}
+                        className="lo-input w-full rounded-lg px-2.5 py-1.5 text-xs"
+                        placeholder="Hinglish summary points (one per line)..."
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveQuestionEdit(q.id)}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-[var(--lo-accent)] px-3 text-xs font-semibold text-[#100D0B]"
+                      >
+                        <Save className="h-3.5 w-3.5" />
+                        Save Changes
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="whitespace-pre-line font-reading text-base leading-relaxed text-[var(--lo-text)]">
+                        {q.questionText}
+                      </p>
+                      {q.answerPoints.length > 0 ? (
+                        <ul className="list-disc space-y-1 pl-5 text-xs text-[var(--lo-muted)]">
+                          {q.answerPoints.slice(0, 3).map((pt) => (
+                            <li key={pt}>{pt}</li>
+                          ))}
+                          {q.answerPoints.length > 3 ? (
+                            <li className="font-mono text-[10px]">
+                              +{q.answerPoints.length - 3} more points
+                            </li>
+                          ) : null}
+                        </ul>
+                      ) : null}
+                    </>
+                  )}
+
                   {attached.length > 0 ? (
                     <div className="space-y-3 border-t border-[var(--lo-border)] pt-3">
+                      <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--lo-accent)]">
+                        Diagram{attached.length > 1 ? 's' : ''} for this question ({attached.length})
+                      </p>
                       {attached.map((d) => (
                         <div key={d.id} className="space-y-2">
                           <DiagramPreview
@@ -905,6 +1254,79 @@ export default function SubjectStudioPage() {
                         </div>
                       ))}
                     </div>
+                  ) : null}
+
+                  {diagTargetQ === q.id ? (
+                    <form
+                      onSubmit={handleAttachDiagram}
+                      className="space-y-2.5 rounded-lg border border-[var(--lo-accent-border)] bg-[var(--lo-accent-soft)]/30 p-3"
+                    >
+                      <div className="flex items-center justify-between">
+                        <p className="font-mono text-[10.5px] font-semibold uppercase text-[var(--lo-accent)]">
+                          Attach Diagram to this Question
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setDiagTargetQ('')}
+                          className="text-[10.5px] text-[var(--lo-muted)]"
+                        >
+                          Close
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <input
+                          required
+                          value={diagTitle}
+                          onChange={(e) => setDiagTitle(e.target.value)}
+                          placeholder="Diagram title"
+                          className="lo-input rounded-lg px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          required
+                          value={diagAlt}
+                          onChange={(e) => setDiagAlt(e.target.value)}
+                          placeholder="Alt text"
+                          className="lo-input rounded-lg px-2.5 py-1.5 text-xs"
+                        />
+                        <select
+                          value={diagMode}
+                          onChange={(e) => setDiagMode(e.target.value as DiagramRenderMode)}
+                          className="lo-input rounded-lg px-2 py-1.5 text-xs"
+                        >
+                          <option value="themed-svg">themed-svg</option>
+                          <option value="line-art">line-art</option>
+                          <option value="framed-paper">framed-paper</option>
+                        </select>
+                      </div>
+                      <input
+                        required
+                        value={diagCaption}
+                        onChange={(e) => setDiagCaption(e.target.value)}
+                        placeholder="Caption"
+                        className="lo-input w-full rounded-lg px-2.5 py-1.5 text-xs"
+                      />
+                      <UploadDropzone
+                        accept="image/png,image/jpeg,image/webp"
+                        label="Upload diagram image (PNG/JPG/WEBP)"
+                        onFiles={(files) => {
+                          const file = files[0]
+                          if (file) void handleUploadDiagramFile(file)
+                        }}
+                      />
+                      <textarea
+                        rows={2}
+                        value={diagSvg}
+                        onChange={(e) => setDiagSvg(e.target.value)}
+                        placeholder="Or paste inline <svg>...</svg>"
+                        className="lo-input w-full rounded-lg px-2.5 py-1.5 font-mono text-xs"
+                      />
+                      <button
+                        type="submit"
+                        className="inline-flex h-7 items-center rounded-lg bg-[var(--lo-accent)] px-3 text-xs font-semibold text-[#100D0B]"
+                      >
+                        Save Diagram
+                      </button>
+                    </form>
                   ) : null}
                 </article>
               )
@@ -962,26 +1384,21 @@ export default function SubjectStudioPage() {
                 className="lo-input rounded-lg px-2.5 py-1.5 text-xs"
               />
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="space-y-2">
               <input
                 value={diagUrl}
                 onChange={(e) => setDiagUrl(e.target.value)}
-                placeholder="Image URL (or upload below)"
-                className="lo-input flex-1 rounded-lg px-2.5 py-1.5 text-xs"
+                placeholder="Image URL (or drop / paste below)"
+                className="lo-input w-full rounded-lg px-2.5 py-1.5 text-xs"
               />
-              <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--lo-border-strong)] px-3 text-xs hover:border-[var(--lo-accent-border)]">
-                <Upload className="h-3.5 w-3.5" />
-                Upload PNG/WEBP
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0]
-                    if (file) void handleUploadDiagramFile(file)
-                  }}
-                />
-              </label>
+              <UploadDropzone
+                accept="image/png,image/jpeg,image/webp"
+                label="Upload diagram image (PNG/JPG/WEBP)"
+                onFiles={(files) => {
+                  const file = files[0]
+                  if (file) void handleUploadDiagramFile(file)
+                }}
+              />
             </div>
             <textarea
               rows={3}
@@ -1068,14 +1485,169 @@ export default function SubjectStudioPage() {
           ) : null}
 
           {activePaper ? (
-            <div className="lo-card space-y-4 rounded-xl p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-[var(--lo-text)]">
-                  {activePaper.sessionLabel} — {activePaper.paperCode}
-                </h2>
-                <span className="font-mono text-xs uppercase text-[var(--lo-muted)]">
-                  {activePaper.solvedItems.length} solved items
-                </span>
+            <div className="lo-card space-y-5 rounded-xl p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-[var(--lo-text)]">
+                    {activePaper.sessionLabel} — {activePaper.paperCode}
+                  </h2>
+                  <p className="mt-0.5 font-mono text-[10.5px] uppercase text-[var(--lo-muted)]">
+                    {paperPageImages.length} scan{paperPageImages.length === 1 ? '' : 's'} ·{' '}
+                    {activePaper.solvedItems.length} solved items
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={paperStatus}
+                    onChange={(e) => {
+                      const next = e.target.value as PublishStatus
+                      setPaperStatus(next)
+                      void handleSavePaper({ status: next })
+                    }}
+                    aria-label="PYQ paper status"
+                    className="lo-input rounded-lg px-2.5 py-1.5 font-mono text-xs uppercase"
+                  >
+                    <option value="draft">Draft</option>
+                    <option value="published">Published</option>
+                    <option value="archived">Archived</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={paperSaving || paperUploading}
+                    onClick={() => void handleSavePaper()}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--lo-accent)] px-3 text-xs font-semibold text-[#100D0B] disabled:opacity-60"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    {paperSaving ? 'Saving...' : 'Save Paper'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeletePaper()}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--lo-coral)]/40 px-2.5 text-xs text-[var(--lo-coral)] hover:bg-[var(--lo-coral-soft)]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete
+                  </button>
+                </div>
+              </div>
+
+              {/* Original Paper PDF */}
+              <div className="space-y-2 border-t border-[var(--lo-border)] pt-4">
+                <p className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--lo-muted)]">
+                  Original Paper PDF
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    value={paperPdfUrl}
+                    onChange={(e) => setPaperPdfUrl(e.target.value)}
+                    placeholder="PDF URL (or drop below)"
+                    className="lo-input min-w-[220px] flex-1 rounded-lg px-2.5 py-1.5 text-xs"
+                  />
+                  {paperPdfUrl ? (
+                    <a
+                      href={paperPdfUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--lo-border)] px-2.5 text-xs text-[var(--lo-accent)]"
+                    >
+                      Open
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  ) : null}
+                </div>
+                <UploadDropzone
+                  accept="application/pdf"
+                  disabled={paperUploading}
+                  label={paperUploading ? 'Uploading PDF...' : 'Upload original paper PDF'}
+                  hint="Click or drag & drop PDF"
+                  onFiles={(files) => {
+                    const file = files[0]
+                    if (file) void handleUploadPaperPdf(file)
+                  }}
+                />
+              </div>
+
+              {/* Scanned Paper Sheet Images */}
+              <div className="space-y-3 border-t border-[var(--lo-border)] pt-4">
+                <p className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--lo-muted)]">
+                  Scanned Paper Sheets (Page 1 → N)
+                </p>
+                <UploadDropzone
+                  accept="image/png,image/jpeg,image/webp"
+                  multiple
+                  disabled={paperUploading}
+                  label={paperUploading ? 'Uploading scans...' : 'Upload paper sheet scan(s) (PNG/JPG/WEBP)'}
+                  hint="Click, drag & drop multiple pages, or focus & press Ctrl+V"
+                  onFiles={(files) => void handleUploadPaperScans(files)}
+                />
+
+                {paperPageImages.length > 0 ? (
+                  <div className="space-y-2">
+                    {paperPageImages.map((img, idx) => (
+                      <div
+                        key={`${img.url ?? img.storageKey ?? 'page'}-${idx}`}
+                        className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--lo-border)] p-2.5"
+                      >
+                        <span className="w-8 font-mono text-xs text-[var(--lo-accent)]">
+                          P{idx + 1}
+                        </span>
+                        {img.url ? (
+                          <a href={img.url} target="_blank" rel="noreferrer" className="shrink-0">
+                            <img
+                              src={img.url}
+                              alt={img.alt}
+                              className="h-14 w-11 rounded border border-[var(--lo-border)] object-cover"
+                            />
+                          </a>
+                        ) : null}
+                        <input
+                          value={img.alt}
+                          onChange={(e) =>
+                            setPaperPageImages((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, alt: e.target.value } : item,
+                              ),
+                            )
+                          }
+                          placeholder="Accessible alt text"
+                          className="lo-input min-w-[180px] flex-1 rounded-lg px-2.5 py-1.5 text-xs"
+                        />
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => movePaperImage(idx, -1)}
+                            aria-label="Move page up"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded border border-[var(--lo-border)] text-[var(--lo-muted)] hover:text-[var(--lo-text)] disabled:opacity-40"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === paperPageImages.length - 1}
+                            onClick={() => movePaperImage(idx, 1)}
+                            aria-label="Move page down"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded border border-[var(--lo-border)] text-[var(--lo-muted)] hover:text-[var(--lo-text)] disabled:opacity-40"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removePaperImage(idx)}
+                            aria-label="Remove page"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded border border-[var(--lo-coral)]/30 text-[var(--lo-coral)] hover:bg-[var(--lo-coral-soft)]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-[var(--lo-muted)]">
+                    No paper scans uploaded yet. Upload PNG/JPG/WEBP pages above and click Save Paper.
+                  </p>
+                )}
               </div>
 
               <form onSubmit={handleAddSolvedItem} className="space-y-2 border-t border-[var(--lo-border)] pt-4">
@@ -1126,16 +1698,198 @@ export default function SubjectStudioPage() {
               </form>
 
               <div className="divide-y divide-[var(--lo-border)]">
-                {activePaper.solvedItems.map((item) => (
-                  <div key={item.id} className="py-3">
-                    <p className="font-mono text-[10.5px] text-[var(--lo-accent)]">
-                      {item.qNo} · U{item.unitNumber} · {item.marks}m
-                    </p>
-                    <p className="mt-1 text-sm font-medium text-[var(--lo-text)]">
-                      {item.questionText}
-                    </p>
-                  </div>
-                ))}
+                {activePaper.solvedItems.map((item) => {
+                  const attached = detail.diagrams.filter((d) => d.pyqSolvedItemId === item.id)
+                  const isEditing = editingItemId === item.id
+                  return (
+                    <div key={item.id} className="space-y-3 py-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <p className="font-mono text-[10.5px] text-[var(--lo-accent)]">
+                          {item.qNo} · U{item.unitNumber} · {item.marks}m
+                        </p>
+                        <div className="flex items-center gap-3 font-mono text-[10.5px]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDiagTargetItemId(item.id)
+                              setDiagTargetQ('')
+                            }}
+                            className="text-[var(--lo-accent)] hover:underline"
+                          >
+                            + Diagram
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              isEditing ? setEditingItemId(null) : startEditSolvedItem(item)
+                            }
+                            className="text-[var(--lo-text)] hover:text-[var(--lo-accent)]"
+                          >
+                            {isEditing ? 'Cancel' : 'Edit'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteSolvedItem(item.id)}
+                            className="text-[var(--lo-coral)] hover:underline"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+
+                      {isEditing ? (
+                        <div className="space-y-2 rounded-lg border border-[var(--lo-border)] p-3">
+                          <div className="grid grid-cols-3 gap-2">
+                            <input
+                              value={editItemQNo}
+                              onChange={(e) => setEditItemQNo(e.target.value)}
+                              placeholder="1. (a)"
+                              className="lo-input rounded-lg px-2 py-1 font-mono text-xs"
+                            />
+                            <input
+                              type="number"
+                              min={1}
+                              max={5}
+                              value={editItemUnit}
+                              onChange={(e) => setEditItemUnit(Number(e.target.value))}
+                              className="lo-input rounded-lg px-2 py-1 text-xs"
+                            />
+                            <input
+                              type="number"
+                              value={editItemMarks}
+                              onChange={(e) => setEditItemMarks(Number(e.target.value))}
+                              className="lo-input rounded-lg px-2 py-1 text-xs"
+                            />
+                          </div>
+                          <textarea
+                            rows={2}
+                            value={editItemText}
+                            onChange={(e) => setEditItemText(e.target.value)}
+                            placeholder="Line 1: English question&#10;Line 2: Hindi translation (optional)"
+                            className="lo-input w-full rounded-lg px-2.5 py-1.5 text-xs"
+                          />
+                          <textarea
+                            rows={3}
+                            value={editItemSteps}
+                            onChange={(e) => setEditItemSteps(e.target.value)}
+                            placeholder="Solution steps (one per line)..."
+                            className="lo-input w-full rounded-lg px-2.5 py-1.5 text-xs"
+                          />
+                          <input
+                            value={editItemTip}
+                            onChange={(e) => setEditItemTip(e.target.value)}
+                            placeholder="Exam tip (optional)"
+                            className="lo-input w-full rounded-lg px-2.5 py-1.5 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void handleSaveSolvedItemEdit(item.id)}
+                            className="inline-flex h-7 items-center gap-1 rounded-lg bg-[var(--lo-accent)] px-3 text-xs font-semibold text-[#100D0B]"
+                          >
+                            <Save className="h-3 w-3" />
+                            Save Item
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <p className="whitespace-pre-line text-sm font-medium text-[var(--lo-text)]">
+                            {item.questionText}
+                          </p>
+                          {item.solutionSteps.length > 0 ? (
+                            <p className="text-xs text-[var(--lo-muted)]">
+                              {item.solutionSteps.length} solution step
+                              {item.solutionSteps.length === 1 ? '' : 's'}
+                            </p>
+                          ) : null}
+                        </>
+                      )}
+
+                      {attached.length > 0 ? (
+                        <div className="space-y-2 border-t border-[var(--lo-border)] pt-2">
+                          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--lo-accent)]">
+                            Diagram{attached.length > 1 ? 's' : ''} for {item.qNo}
+                          </p>
+                          {attached.map((d) => (
+                            <div key={d.id} className="space-y-1.5">
+                              <DiagramPreview
+                                title={d.title}
+                                alt={d.alt}
+                                caption={d.caption}
+                                src={d.publicUrl}
+                                svgMarkup={d.svgMarkup}
+                                renderMode={d.renderMode}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteDiagram(d.id)}
+                                className="font-mono text-[10px] text-[var(--lo-coral)]"
+                              >
+                                Remove diagram
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+
+                      {diagTargetItemId === item.id ? (
+                        <form
+                          onSubmit={handleAttachDiagram}
+                          className="space-y-2 rounded-lg border border-[var(--lo-accent-border)] bg-[var(--lo-accent-soft)]/30 p-3"
+                        >
+                          <div className="flex items-center justify-between">
+                            <p className="font-mono text-[10px] font-semibold uppercase text-[var(--lo-accent)]">
+                              Attach Diagram to {item.qNo}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setDiagTargetItemId('')}
+                              className="text-[10.5px] text-[var(--lo-muted)]"
+                            >
+                              Close
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <input
+                              required
+                              value={diagTitle}
+                              onChange={(e) => setDiagTitle(e.target.value)}
+                              placeholder="Diagram title"
+                              className="lo-input rounded-lg px-2 py-1 text-xs"
+                            />
+                            <input
+                              required
+                              value={diagAlt}
+                              onChange={(e) => setDiagAlt(e.target.value)}
+                              placeholder="Alt text"
+                              className="lo-input rounded-lg px-2 py-1 text-xs"
+                            />
+                          </div>
+                          <input
+                            required
+                            value={diagCaption}
+                            onChange={(e) => setDiagCaption(e.target.value)}
+                            placeholder="Caption"
+                            className="lo-input w-full rounded-lg px-2 py-1 text-xs"
+                          />
+                          <UploadDropzone
+                            accept="image/png,image/jpeg,image/webp"
+                            label="Upload diagram image (PNG/JPG/WEBP)"
+                            onFiles={(files) => {
+                              const file = files[0]
+                              if (file) void handleUploadDiagramFile(file)
+                            }}
+                          />
+                          <button
+                            type="submit"
+                            className="inline-flex h-7 items-center rounded-lg bg-[var(--lo-accent)] px-3 text-xs font-semibold text-[#100D0B]"
+                          >
+                            Save Diagram
+                          </button>
+                        </form>
+                      ) : null}
+                    </div>
+                  )
+                })}
               </div>
             </div>
           ) : null}
