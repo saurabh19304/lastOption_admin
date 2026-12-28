@@ -36,6 +36,10 @@ import {
 
 type StudioTab = 'overview' | 'questions' | 'pyqs' | 'notes'
 
+function cleanLines(lines: string[]): string[] {
+  return lines.map((line) => line.trim()).filter(Boolean)
+}
+
 export default function SubjectStudioPage() {
   const params = useParams<{ slug: string }>()
   const router = useRouter()
@@ -119,6 +123,7 @@ export default function SubjectStudioPage() {
 
   // Tab 4 states
   const [revisions, setRevisions] = useState<AdminRevisionBlock[]>([])
+  const [notesSaving, setNotesSaving] = useState(false)
 
   // Delete modal
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -220,12 +225,25 @@ export default function SubjectStudioPage() {
   }
 
   async function handleSaveUnits() {
+    const cleanUnits = units.map((u) => ({
+      unitNumber: u.unitNumber,
+      title: u.title.trim() || `Unit ${u.unitNumber}`,
+      marksAsked: u.marksAsked,
+      weightPercent: u.weightPercent,
+      repeatPercent: u.repeatPercent,
+      estStudyMinutes: Number.isFinite(u.estStudyMinutes)
+        ? Math.min(600, Math.max(5, u.estStudyMinutes))
+        : 45,
+      mstTag: u.mstTag,
+      syllabusTopics: cleanLines(u.syllabusTopics),
+      highRepeatTopics: cleanLines(u.highRepeatTopics),
+    }))
     try {
       await apiFetch(`/admin/subjects/${slug}/units`, {
         method: 'PUT',
-        body: JSON.stringify({ units }),
+        body: JSON.stringify({ units: cleanUnits }),
       })
-      pushToast('Unit weightages saved', 'success')
+      pushToast('Units, syllabus & weightages saved', 'success')
       void loadDetail()
     } catch (err) {
       pushToast(err instanceof ApiClientError ? err.message : 'Units save failed', 'error')
@@ -595,23 +613,29 @@ export default function SubjectStudioPage() {
   }
 
   async function handleSaveRevisions() {
+    const cleanBlocks = revisions.map((r, i) => ({
+      unitNumber: r.unitNumber,
+      heading: r.heading.trim(),
+      bullets: cleanLines(r.bullets),
+      formulas: cleanLines(r.formulas),
+      sortOrder: i,
+    }))
+    if (cleanBlocks.some((b) => !b.heading)) {
+      pushToast('Give every note block a heading before saving', 'error')
+      return
+    }
+    setNotesSaving(true)
     try {
       await apiFetch(`/admin/subjects/${slug}/revision-blocks`, {
         method: 'PUT',
-        body: JSON.stringify({
-          blocks: revisions.map((r, i) => ({
-            unitNumber: r.unitNumber,
-            heading: r.heading,
-            bullets: r.bullets,
-            formulas: r.formulas,
-            sortOrder: i,
-          })),
-        }),
+        body: JSON.stringify({ blocks: cleanBlocks }),
       })
-      pushToast('Revision notes saved', 'success')
+      pushToast('Notes saved', 'success')
       void loadDetail()
     } catch (err) {
       pushToast(err instanceof ApiClientError ? err.message : 'Failed to save notes', 'error')
+    } finally {
+      setNotesSaving(false)
     }
   }
 
@@ -702,10 +726,10 @@ export default function SubjectStudioPage() {
       <div className="flex flex-wrap gap-1 border-b border-[var(--lo-border)]">
         {(
           [
-            ['overview', 'Overview & Units'],
+            ['overview', 'Overview & Syllabus'],
             ['questions', `Questions & Diagrams (${detail.questions.length})`],
             ['pyqs', `PYQ Papers (${detail.pyqPapers.length})`],
-            ['notes', `Revision Notes (${detail.revisionBlocks.length})`],
+            ['notes', `Notes & Revision Sheets (${detail.revisionBlocks.length})`],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -888,10 +912,11 @@ export default function SubjectStudioPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold text-[var(--lo-text)]">
-                  Unit Weightage & Syllabus (Units 1–5)
+                  Units, Weightage & Syllabus (Units 1–5)
                 </h2>
                 <p className="font-mono text-[10.5px] text-[var(--lo-muted)]">
-                  Weight sum: {totalWeight}% {totalWeight === 100 ? '· OK' : '· target 100%'}
+                  Weight sum: {totalWeight}% {totalWeight === 100 ? '· OK' : '· target 100%'} · Add
+                  syllabus topics one per line (shown on the public Syllabus tab)
                 </p>
               </div>
               <button
@@ -922,8 +947,8 @@ export default function SubjectStudioPage() {
 
             <div className="divide-y divide-[var(--lo-border)]">
               {units.map((u, idx) => (
-                <div key={u.unitNumber} className="grid grid-cols-1 gap-3 py-3 md:grid-cols-12">
-                  <div className="flex items-center gap-2 md:col-span-4">
+                <div key={u.unitNumber} className="space-y-3 py-4">
+                  <div className="flex flex-wrap items-center gap-3">
                     <span className="font-mono text-xs font-semibold text-[var(--lo-accent)]">
                       U{u.unitNumber}
                     </span>
@@ -934,67 +959,148 @@ export default function SubjectStudioPage() {
                           prev.map((row, i) => (i === idx ? { ...row, title: e.target.value } : row)),
                         )
                       }
-                      className="lo-input w-full rounded-lg px-2.5 py-1.5 text-xs"
+                      placeholder={`Unit ${u.unitNumber} title`}
+                      className="lo-input min-w-[200px] flex-1 rounded-lg px-2.5 py-1.5 text-xs font-medium"
                     />
-                  </div>
-                  <div className="grid grid-cols-4 gap-2 md:col-span-5">
-                    <input
-                      type="number"
-                      value={u.marksAsked}
-                      onChange={(e) =>
-                        setUnits((prev) =>
-                          prev.map((row, i) =>
-                            i === idx ? { ...row, marksAsked: Number(e.target.value) } : row,
-                          ),
-                        )
-                      }
-                      title="Marks asked"
-                      className="lo-input rounded-lg px-2 py-1.5 font-mono text-xs"
-                    />
-                    <input
-                      type="number"
-                      value={u.weightPercent}
-                      onChange={(e) =>
-                        setUnits((prev) =>
-                          prev.map((row, i) =>
-                            i === idx ? { ...row, weightPercent: Number(e.target.value) } : row,
-                          ),
-                        )
-                      }
-                      title="Weight %"
-                      className="lo-input rounded-lg px-2 py-1.5 font-mono text-xs"
-                    />
-                    <input
-                      type="number"
-                      value={u.repeatPercent}
-                      onChange={(e) =>
-                        setUnits((prev) =>
-                          prev.map((row, i) =>
-                            i === idx ? { ...row, repeatPercent: Number(e.target.value) } : row,
-                          ),
-                        )
-                      }
-                      title="Repeat %"
-                      className="lo-input rounded-lg px-2 py-1.5 font-mono text-xs"
-                    />
-                    <select
-                      value={u.mstTag}
-                      onChange={(e) =>
-                        setUnits((prev) =>
-                          prev.map((row, i) =>
-                            i === idx ? { ...row, mstTag: e.target.value as MstTag } : row,
-                          ),
-                        )
-                      }
-                      className="lo-input rounded-lg px-1.5 py-1.5 text-xs"
-                    >
-                      <option value="MST-1">MST-1</option>
-                      <option value="MST-2">MST-2</option>
-                      <option value="End-Sem">End-Sem</option>
-                    </select>
-                  </div>
-                  <div className="flex items-center justify-end md:col-span-3">
                     <PrecisionTickMeter value={u.repeatPercent} label="repeat" />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                    <label className="block">
+                      <span className="font-mono text-[10px] uppercase text-[var(--lo-muted)]">
+                        Marks asked
+                      </span>
+                      <input
+                        type="number"
+                        value={u.marksAsked}
+                        onChange={(e) =>
+                          setUnits((prev) =>
+                            prev.map((row, i) =>
+                              i === idx ? { ...row, marksAsked: Number(e.target.value) } : row,
+                            ),
+                          )
+                        }
+                        className="lo-input mt-1 w-full rounded-lg px-2 py-1.5 font-mono text-xs"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="font-mono text-[10px] uppercase text-[var(--lo-muted)]">
+                        Weight %
+                      </span>
+                      <input
+                        type="number"
+                        value={u.weightPercent}
+                        onChange={(e) =>
+                          setUnits((prev) =>
+                            prev.map((row, i) =>
+                              i === idx ? { ...row, weightPercent: Number(e.target.value) } : row,
+                            ),
+                          )
+                        }
+                        className="lo-input mt-1 w-full rounded-lg px-2 py-1.5 font-mono text-xs"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="font-mono text-[10px] uppercase text-[var(--lo-muted)]">
+                        Repeat %
+                      </span>
+                      <input
+                        type="number"
+                        value={u.repeatPercent}
+                        onChange={(e) =>
+                          setUnits((prev) =>
+                            prev.map((row, i) =>
+                              i === idx ? { ...row, repeatPercent: Number(e.target.value) } : row,
+                            ),
+                          )
+                        }
+                        className="lo-input mt-1 w-full rounded-lg px-2 py-1.5 font-mono text-xs"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="font-mono text-[10px] uppercase text-[var(--lo-muted)]">
+                        Est. minutes
+                      </span>
+                      <input
+                        type="number"
+                        min={5}
+                        max={600}
+                        value={u.estStudyMinutes}
+                        onChange={(e) =>
+                          setUnits((prev) =>
+                            prev.map((row, i) =>
+                              i === idx
+                                ? { ...row, estStudyMinutes: Number(e.target.value) }
+                                : row,
+                            ),
+                          )
+                        }
+                        className="lo-input mt-1 w-full rounded-lg px-2 py-1.5 font-mono text-xs"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="font-mono text-[10px] uppercase text-[var(--lo-muted)]">
+                        MST tag
+                      </span>
+                      <select
+                        value={u.mstTag}
+                        onChange={(e) =>
+                          setUnits((prev) =>
+                            prev.map((row, i) =>
+                              i === idx ? { ...row, mstTag: e.target.value as MstTag } : row,
+                            ),
+                          )
+                        }
+                        className="lo-input mt-1 w-full rounded-lg px-2 py-1.5 text-xs"
+                      >
+                        <option value="MST-1">MST-1</option>
+                        <option value="MST-2">MST-2</option>
+                        <option value="End-Sem">End-Sem</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="font-mono text-[10px] uppercase text-[var(--lo-muted)]">
+                        Syllabus topics (one per line)
+                      </span>
+                      <textarea
+                        rows={3}
+                        value={u.syllabusTopics.join('\n')}
+                        onChange={(e) =>
+                          setUnits((prev) =>
+                            prev.map((row, i) =>
+                              i === idx
+                                ? { ...row, syllabusTopics: e.target.value.split('\n') }
+                                : row,
+                            ),
+                          )
+                        }
+                        placeholder={'Phases of a compiler\nBootstrapping\nLexical analyzer'}
+                        className="lo-input mt-1 w-full rounded-lg px-2.5 py-1.5 text-xs leading-relaxed"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="font-mono text-[10px] uppercase text-[var(--lo-muted)]">
+                        High-repeat topics (one per line)
+                      </span>
+                      <textarea
+                        rows={3}
+                        value={u.highRepeatTopics.join('\n')}
+                        onChange={(e) =>
+                          setUnits((prev) =>
+                            prev.map((row, i) =>
+                              i === idx
+                                ? { ...row, highRepeatTopics: e.target.value.split('\n') }
+                                : row,
+                            ),
+                          )
+                        }
+                        placeholder={'Topics that appear most often in PYQs'}
+                        className="lo-input mt-1 w-full rounded-lg px-2.5 py-1.5 text-xs leading-relaxed"
+                      />
+                    </label>
                   </div>
                 </div>
               ))}
@@ -1896,118 +2002,134 @@ export default function SubjectStudioPage() {
         </div>
       ) : null}
 
-      {/* Tab 4: Revision Notes */}
+      {/* Tab 4: Notes & Revision Sheets */}
       {tab === 'notes' ? (
-        <div className="lo-card space-y-4 rounded-xl p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[var(--lo-text)]">1-Page Revision Blocks</h2>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  setRevisions((prev) => [
-                    ...prev,
-                    {
-                      unitNumber: 1,
-                      heading: 'New Revision Sheet',
-                      bullets: ['Key takeaway'],
-                      formulas: [],
-                      sortOrder: prev.length,
-                    },
-                  ])
-                }
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--lo-border-strong)] px-2.5 text-xs"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add Block
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveRevisions}
-                className="inline-flex h-8 items-center gap-1 rounded-lg bg-[var(--lo-accent)] px-3 text-xs font-semibold text-[#100D0B]"
-              >
-                <Save className="h-3.5 w-3.5" />
-                Save Notes
-              </button>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            {revisions.map((block, idx) => (
-              <div
-                key={`${block.heading}-${idx}`}
-                className="space-y-2 rounded-lg border border-[var(--lo-border)] p-4"
-              >
-                <div className="flex items-center gap-2">
-                  <select
-                    value={block.unitNumber}
-                    onChange={(e) =>
-                      setRevisions((prev) =>
-                        prev.map((r, i) =>
-                          i === idx ? { ...r, unitNumber: Number(e.target.value) } : r,
-                        ),
-                      )
-                    }
-                    className="lo-input rounded-lg px-2 py-1 text-xs"
-                  >
-                    {[1, 2, 3, 4, 5].map((u) => (
-                      <option key={u} value={u}>
-                        U{u}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    value={block.heading}
-                    onChange={(e) =>
-                      setRevisions((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, heading: e.target.value } : r)),
-                      )
-                    }
-                    className="lo-input flex-1 rounded-lg px-2.5 py-1 text-xs font-medium"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setRevisions((prev) => prev.filter((_, i) => i !== idx))}
-                    className="text-xs text-[var(--lo-coral)]"
-                  >
-                    Remove
-                  </button>
-                </div>
-                <textarea
-                  rows={3}
-                  value={block.bullets.join('\n')}
-                  onChange={(e) =>
-                    setRevisions((prev) =>
-                      prev.map((r, i) =>
-                        i === idx ? { ...r, bullets: e.target.value.split('\n') } : r,
-                      ),
-                    )
-                  }
-                  placeholder="Bullets (one per line)"
-                  className="lo-input w-full rounded-lg px-2.5 py-1.5 text-xs"
-                />
-                <input
-                  value={block.formulas.join(' | ')}
-                  onChange={(e) =>
-                    setRevisions((prev) =>
-                      prev.map((r, i) =>
-                        i === idx
-                          ? {
-                              ...r,
-                              formulas: e.target.value
-                                .split('|')
-                                .map((s) => s.trim())
-                                .filter(Boolean),
-                            }
-                          : r,
-                      ),
-                    )
-                  }
-                  placeholder="Formulas (separated by |)"
-                  className="lo-input w-full rounded-lg px-2.5 py-1.5 font-mono text-xs"
-                />
+        <div className="space-y-4">
+          <div className="lo-card space-y-4 rounded-xl p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-[var(--lo-text)]">
+                  Notes & Revision Sheets
+                </h2>
+                <p className="mt-0.5 text-xs text-[var(--lo-muted)]">
+                  Each block becomes one revision sheet on the public Notes tab. Use the unit
+                  selector to group sheets under Units 1–5.
+                </p>
               </div>
-            ))}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRevisions((prev) => [
+                      ...prev,
+                      {
+                        unitNumber: 1,
+                        heading: '',
+                        bullets: [],
+                        formulas: [],
+                        sortOrder: prev.length,
+                      },
+                    ])
+                  }
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--lo-border-strong)] px-2.5 text-xs"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Note
+                </button>
+                <button
+                  type="button"
+                  disabled={notesSaving}
+                  onClick={() => void handleSaveRevisions()}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-[var(--lo-accent)] px-3 text-xs font-semibold text-[#100D0B] disabled:opacity-60"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  {notesSaving ? 'Saving...' : 'Save Notes'}
+                </button>
+              </div>
+            </div>
+
+            {revisions.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-[var(--lo-border-strong)] px-4 py-8 text-center">
+                <p className="text-sm font-medium text-[var(--lo-text)]">No notes added yet</p>
+                <p className="mx-auto mt-1 max-w-md text-xs text-[var(--lo-muted)]">
+                  Click “Add Note” to create the first note or revision sheet for this subject.
+                  Add a heading, optional formula, and one bullet point per line.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {revisions.map((block, idx) => (
+                  <div
+                    key={idx}
+                    className="space-y-2 rounded-lg border border-[var(--lo-border)] p-4"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={block.unitNumber}
+                        onChange={(e) =>
+                          setRevisions((prev) =>
+                            prev.map((r, i) =>
+                              i === idx ? { ...r, unitNumber: Number(e.target.value) } : r,
+                            ),
+                          )
+                        }
+                        aria-label="Unit number"
+                        className="lo-input rounded-lg px-2 py-1 text-xs"
+                      >
+                        {[1, 2, 3, 4, 5].map((u) => (
+                          <option key={u} value={u}>
+                            U{u}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        value={block.heading}
+                        onChange={(e) =>
+                          setRevisions((prev) =>
+                            prev.map((r, i) => (i === idx ? { ...r, heading: e.target.value } : r)),
+                          )
+                        }
+                        placeholder="Note / revision sheet heading"
+                        className="lo-input min-w-[180px] flex-1 rounded-lg px-2.5 py-1 text-xs font-medium"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setRevisions((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-xs text-[var(--lo-coral)]"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                    <textarea
+                      rows={4}
+                      value={block.bullets.join('\n')}
+                      onChange={(e) =>
+                        setRevisions((prev) =>
+                          prev.map((r, i) =>
+                            i === idx ? { ...r, bullets: e.target.value.split('\n') } : r,
+                          ),
+                        )
+                      }
+                      placeholder={'Note points (one per line)\nExample: Phases of a compiler — lexical, syntax, semantic, ICG, optimizer, codegen'}
+                      className="lo-input w-full rounded-lg px-2.5 py-1.5 text-xs leading-relaxed"
+                    />
+                    <textarea
+                      rows={2}
+                      value={block.formulas.join('\n')}
+                      onChange={(e) =>
+                        setRevisions((prev) =>
+                          prev.map((r, i) =>
+                            i === idx ? { ...r, formulas: e.target.value.split('\n') } : r,
+                          ),
+                        )
+                      }
+                      placeholder="Key formulas / rules (optional, one per line)"
+                      className="lo-input w-full rounded-lg px-2.5 py-1.5 font-mono text-xs"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       ) : null}
