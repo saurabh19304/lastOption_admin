@@ -19,7 +19,6 @@ const ROLE_OPTIONS: Array<{ value: AdminRole; label: string }> = [
   { value: 'manager', label: 'Manager' },
   { value: 'developer', label: 'Developer' },
   { value: 'editor', label: 'Editor' },
-  { value: 'founder', label: 'Founder' },
 ]
 
 interface CredentialReveal {
@@ -30,7 +29,7 @@ interface CredentialReveal {
 
 export default function AccessPage() {
   return (
-    <PermissionGate anyOf={['access.manage']}>
+    <PermissionGate anyOf={['access.manage']} founderOnly>
       <AccessManagerInner />
     </PermissionGate>
   )
@@ -82,6 +81,7 @@ function AccessManagerInner() {
   const groupedCatalog = useMemo(() => {
     const groups = new Map<string, PermissionCatalogItem[]>()
     for (const item of catalog?.permissions ?? []) {
+      if (item.key === 'access.manage') continue
       const list = groups.get(item.group) ?? []
       list.push(item)
       groups.set(item.group, list)
@@ -314,6 +314,11 @@ function AccessManagerInner() {
                       ) : null}
                     </td>
                     <td className="px-4 py-3 text-right">
+                      {acct.role === 'founder' ? (
+                        <span className="font-mono text-[11px] text-[var(--lo-muted)]">
+                          Owner account · manage via Account page
+                        </span>
+                      ) : (
                       <div className="inline-flex items-center gap-2 text-xs">
                         <button
                           type="button"
@@ -340,7 +345,7 @@ function AccessManagerInner() {
                         </button>
                         <button
                           type="button"
-                          disabled={isSelf || (acct.role === 'founder' && acct.isActive)}
+                          disabled={isSelf}
                           onClick={() => void handleDelete(acct)}
                           aria-label={`Remove ${acct.name}`}
                           className="text-[var(--lo-coral)] hover:opacity-80 disabled:opacity-30"
@@ -348,6 +353,7 @@ function AccessManagerInner() {
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
+                      )}
                     </td>
                   </tr>
                 )

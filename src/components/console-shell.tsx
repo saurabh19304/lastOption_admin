@@ -82,7 +82,9 @@ export function ConsoleShell({
   const [mobileOpen, setMobileOpen] = useState(false)
   const mainSiteUrl = process.env.NEXT_PUBLIC_MAIN_SITE_URL || 'http://localhost:3000'
   const homeHref = getDefaultRouteForUser(user)
-  const visibleNavItems = NAV_ITEMS.filter((item) => hasAnyPermission(user, item.anyOf))
+  const visibleNavItems = NAV_ITEMS.filter((item) =>
+    item.href === '/access' ? user.role === 'founder' : hasAnyPermission(user, item.anyOf),
+  )
 
   async function handleLogout() {
     try {

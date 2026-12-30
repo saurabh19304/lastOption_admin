@@ -1,6 +1,6 @@
 import type { NextConfig } from 'next'
 
-const BACKEND_API_URL = (process.env.BACKEND_API_URL || 'http://localhost:4000').replace(
+const BACKEND_API_URL = (process.env.BACKEND_API_URL || 'http://127.0.0.1:4100').replace(
   /\/+$/,
   '',
 )
