@@ -1,6 +1,8 @@
 import 'server-only'
 import { cookies } from 'next/headers'
-import type { AdminUser } from './api-types'
+import { redirect } from 'next/navigation'
+import type { AdminPermission, AdminUser } from './api-types'
+import { getDefaultRouteForUser, hasAnyPermission } from './permissions'
 
 function getBackendUrl(): string {
   return (process.env.BACKEND_API_URL || 'http://localhost:4000').replace(/\/+$/, '')
@@ -40,6 +42,19 @@ export async function getServerAdminUser(): Promise<{
   } catch {
     return { user: null, backendOffline: true }
   }
+}
+
+export async function requireServerPermission(
+  anyOf: readonly AdminPermission[],
+): Promise<AdminUser> {
+  const { user } = await getServerAdminUser()
+  if (!user) {
+    redirect('/login')
+  }
+  if (!hasAnyPermission(user, anyOf)) {
+    redirect(getDefaultRouteForUser(user))
+  }
+  return user
 }
 
 export async function serverApiFetch<T>(path: string): Promise<T | null> {

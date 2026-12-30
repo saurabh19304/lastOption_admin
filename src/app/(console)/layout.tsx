@@ -4,6 +4,7 @@ import { AdminUserProvider } from '@/components/admin-user-provider'
 import { ConsoleShell } from '@/components/console-shell'
 import { ToastProvider } from '@/components/toast-provider'
 import type { OpsOverviewResponse } from '@/lib/api-types'
+import { hasPermission } from '@/lib/permissions'
 import { getServerAdminUser, serverApiFetch } from '@/lib/server-auth'
 
 export default async function ConsoleLayout({ children }: { children: ReactNode }) {
@@ -12,8 +13,11 @@ export default async function ConsoleLayout({ children }: { children: ReactNode 
     redirect('/login')
   }
 
-  const overview = await serverApiFetch<OpsOverviewResponse>('/admin/ops/overview')
-  const openFeedbackCount = overview?.kpis.openFeedbackCount ?? 0
+  let openFeedbackCount = 0
+  if (hasPermission(user, 'feedback.read') && hasPermission(user, 'overview.view')) {
+    const overview = await serverApiFetch<OpsOverviewResponse>('/admin/ops/overview')
+    openFeedbackCount = overview?.kpis.openFeedbackCount ?? 0
+  }
 
   return (
     <AdminUserProvider user={user}>

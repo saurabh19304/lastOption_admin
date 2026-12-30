@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowRight, Eye, EyeOff, Loader2 } from 'lucide-react'
 import { ApiClientError, apiFetch } from '@/lib/api-client'
 import type { AdminUser } from '@/lib/api-types'
+import { getDefaultRouteForUser } from '@/lib/permissions'
 
 export function LoginForm() {
   const router = useRouter()
@@ -19,11 +20,11 @@ export function LoginForm() {
     setError(null)
     setSubmitting(true)
     try {
-      await apiFetch<{ user: AdminUser }>('/auth/login', {
+      const data = await apiFetch<{ user: AdminUser }>('/auth/login', {
         method: 'POST',
         body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
       })
-      router.push('/')
+      router.push(getDefaultRouteForUser(data.user))
       router.refresh()
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -65,7 +66,7 @@ export function LoginForm() {
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="founder@lastoption.in"
+          placeholder="you@lastoption.in"
           className="lo-input mt-1.5 w-full rounded-xl px-3.5 py-2.5 text-sm"
         />
       </div>

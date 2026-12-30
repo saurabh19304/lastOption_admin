@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useAdminUser } from '@/components/admin-user-provider'
 import { DiagramPreview } from '@/components/diagram-preview'
+import { PermissionGate } from '@/components/permission-gate'
 import { PrecisionTickMeter } from '@/components/precision-tick-meter'
 import { useToast } from '@/components/toast-provider'
 import { UploadDropzone } from '@/components/upload-dropzone'
@@ -33,6 +34,7 @@ import {
   type MstTag,
   type PublishStatus,
 } from '@/lib/api-types'
+import { hasPermission } from '@/lib/permissions'
 
 type StudioTab = 'overview' | 'questions' | 'pyqs' | 'notes'
 
@@ -41,9 +43,18 @@ function cleanLines(lines: string[]): string[] {
 }
 
 export default function SubjectStudioPage() {
+  return (
+    <PermissionGate anyOf={['subjects.read']}>
+      <SubjectStudioInner />
+    </PermissionGate>
+  )
+}
+
+function SubjectStudioInner() {
   const params = useParams<{ slug: string }>()
   const router = useRouter()
   const user = useAdminUser()
+  const canDelete = hasPermission(user, 'subjects.delete')
   const { pushToast } = useToast()
   const slug = params.slug
   const mainSiteUrl = process.env.NEXT_PUBLIC_MAIN_SITE_URL || 'http://localhost:3000'
@@ -709,7 +720,7 @@ export default function SubjectStudioPage() {
             </a>
           ) : null}
 
-          {user.role === 'founder' ? (
+          {canDelete ? (
             <button
               type="button"
               onClick={() => setDeleteOpen(true)}

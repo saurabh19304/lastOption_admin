@@ -1,4 +1,23 @@
-export type AdminRole = 'founder' | 'editor'
+export type AdminRole = 'founder' | 'manager' | 'developer' | 'editor'
+export type AdminPermission =
+  | 'overview.view'
+  | 'subjects.read'
+  | 'subjects.write'
+  | 'subjects.publish'
+  | 'subjects.delete'
+  | 'listings.manage'
+  | 'timetable.manage'
+  | 'import.run'
+  | 'media.read'
+  | 'media.upload'
+  | 'media.delete'
+  | 'roster.manage'
+  | 'feedback.read'
+  | 'feedback.manage'
+  | 'feedback.delete'
+  | 'ops.audit'
+  | 'ops.revalidate'
+  | 'access.manage'
 export type PublishStatus = 'draft' | 'published' | 'archived'
 export type MstTag = 'MST-1' | 'MST-2' | 'End-Sem'
 export type DiagramRenderMode = 'line-art' | 'framed-paper' | 'themed-svg'
@@ -35,7 +54,39 @@ export interface AdminUser {
   email: string
   name: string
   role: AdminRole
+  permissions: AdminPermission[]
+  mustChangePassword: boolean
   lastLoginAt?: string | null
+}
+
+export interface AccessAccountUser {
+  id: string
+  email: string
+  name: string
+  role: AdminRole
+  permissions: AdminPermission[]
+  isActive: boolean
+  mustChangePassword: boolean
+  lastLoginAt: string | null
+  createdAt: string
+  activeSessionCount: number
+}
+
+export interface PermissionCatalogItem {
+  key: AdminPermission
+  group: string
+  label: string
+  description: string
+}
+
+export interface AccessCatalogResponse {
+  permissions: PermissionCatalogItem[]
+  rolePresets: Record<AdminRole, AdminPermission[]>
+}
+
+export interface CreateAccessUserResponse {
+  user: AccessAccountUser
+  initialPassword: string
 }
 
 export interface AdminSessionItem {

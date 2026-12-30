@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowRight, ExternalLink, Loader2, Plus, Search, X } from 'lucide-react'
+import { PermissionGate } from '@/components/permission-gate'
 import { useToast } from '@/components/toast-provider'
 import { ApiClientError, apiFetch, slugifyCode } from '@/lib/api-client'
 import {
@@ -13,6 +14,14 @@ import {
 } from '@/lib/api-types'
 
 export default function SubjectsDirectoryPage() {
+  return (
+    <PermissionGate anyOf={['subjects.read']}>
+      <SubjectsDirectoryInner />
+    </PermissionGate>
+  )
+}
+
+function SubjectsDirectoryInner() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { pushToast } = useToast()

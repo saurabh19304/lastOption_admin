@@ -3,9 +3,18 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, ArrowRight, CheckCircle2, FileJson, Loader2 } from 'lucide-react'
+import { PermissionGate } from '@/components/permission-gate'
 import { useToast } from '@/components/toast-provider'
 import { ApiClientError, apiFetch } from '@/lib/api-client'
 import type { ImportDryRunResponse } from '@/lib/api-types'
+
+export default function BulkImportPage() {
+  return (
+    <PermissionGate anyOf={['import.run']}>
+      <BulkImportInner />
+    </PermissionGate>
+  )
+}
 
 const SAMPLE_BUNDLE = {
   mode: 'upsert',
@@ -50,7 +59,7 @@ const SAMPLE_BUNDLE = {
   ],
 }
 
-export default function BulkImportPage() {
+function BulkImportInner() {
   const { pushToast } = useToast()
   const [rawJson, setRawJson] = useState('')
   const [mode, setMode] = useState<'upsert' | 'replace_children'>('upsert')

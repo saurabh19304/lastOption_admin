@@ -3,12 +3,23 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Copy, Loader2, Trash2 } from 'lucide-react'
 import { useAdminUser } from '@/components/admin-user-provider'
+import { PermissionGate } from '@/components/permission-gate'
 import { useToast } from '@/components/toast-provider'
 import { ApiClientError, apiFetch } from '@/lib/api-client'
 import type { MediaAsset, MediaStatus } from '@/lib/api-types'
+import { hasPermission } from '@/lib/permissions'
 
 export default function MediaLibraryPage() {
+  return (
+    <PermissionGate anyOf={['media.read']}>
+      <MediaLibraryInner />
+    </PermissionGate>
+  )
+}
+
+function MediaLibraryInner() {
   const user = useAdminUser()
+  const canDelete = hasPermission(user, 'media.delete')
   const { pushToast } = useToast()
   const [statusFilter, setStatusFilter] = useState<'' | MediaStatus>('')
   const [items, setItems] = useState<MediaAsset[]>([])
@@ -134,7 +145,7 @@ export default function MediaLibraryPage() {
                     Mark orphaned
                   </button>
                 ) : null}
-                {user.role === 'founder' ? (
+                {canDelete ? (
                   <button
                     type="button"
                     onClick={() => handleDelete(asset.id)}

@@ -11,6 +11,7 @@ import {
   Save,
   Trash2,
 } from 'lucide-react'
+import { PermissionGate } from '@/components/permission-gate'
 import { useToast } from '@/components/toast-provider'
 import { UploadDropzone } from '@/components/upload-dropzone'
 import { ApiClientError, apiFetch, uploadFileToR2 } from '@/lib/api-client'
@@ -70,6 +71,14 @@ function deriveInitials(name: string): string {
 }
 
 export default function TeamAdminPage() {
+  return (
+    <PermissionGate anyOf={['roster.manage']}>
+      <TeamAdminInner />
+    </PermissionGate>
+  )
+}
+
+function TeamAdminInner() {
   const { pushToast } = useToast()
   const [members, setMembers] = useState<AdminTeamMember[]>([])
   const [loading, setLoading] = useState(true)
