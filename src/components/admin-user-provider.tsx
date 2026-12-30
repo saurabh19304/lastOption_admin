@@ -1,24 +1,47 @@
 'use client'
 
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { AdminUser } from '@/lib/api-types'
 
-const AdminUserContext = createContext<AdminUser | null>(null)
+interface AdminUserContextValue {
+  user: AdminUser
+  setUser: (next: AdminUser) => void
+}
+
+const AdminUserContext = createContext<AdminUserContextValue | null>(null)
 
 export function AdminUserProvider({
-  user,
+  user: initialUser,
   children,
 }: {
   user: AdminUser
   children: ReactNode
 }) {
-  return <AdminUserContext.Provider value={user}>{children}</AdminUserContext.Provider>
+  const [user, setUser] = useState<AdminUser>(initialUser)
+
+  useEffect(() => {
+    setUser(initialUser)
+  }, [initialUser])
+
+  return (
+    <AdminUserContext.Provider value={{ user, setUser }}>
+      {children}
+    </AdminUserContext.Provider>
+  )
 }
 
 export function useAdminUser(): AdminUser {
-  const user = useContext(AdminUserContext)
-  if (!user) {
+  const ctx = useContext(AdminUserContext)
+  if (!ctx) {
     throw new Error('useAdminUser must be used inside AdminUserProvider')
   }
-  return user
+  return ctx.user
+}
+
+export function useAdminUserActions(): { setUser: (next: AdminUser) => void } {
+  const ctx = useContext(AdminUserContext)
+  if (!ctx) {
+    throw new Error('useAdminUserActions must be used inside AdminUserProvider')
+  }
+  return { setUser: ctx.setUser }
 }

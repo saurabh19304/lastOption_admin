@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2, Plus, Save, Trash2 } from 'lucide-react'
+import { PermissionGate } from '@/components/permission-gate'
 import { useToast } from '@/components/toast-provider'
 import { ApiClientError, apiFetch } from '@/lib/api-client'
 import {
@@ -19,6 +20,14 @@ const SLOT_OPTIONS: Array<{ value: ListingSlot; label: string }> = [
 ]
 
 export default function ListingsAndTimetablePage() {
+  return (
+    <PermissionGate anyOf={['listings.manage', 'timetable.manage']}>
+      <ListingsAndTimetableInner />
+    </PermissionGate>
+  )
+}
+
+function ListingsAndTimetableInner() {
   const { pushToast } = useToast()
   const [tab, setTab] = useState<'listings' | 'timetable'>('listings')
   const [loading, setLoading] = useState(true)

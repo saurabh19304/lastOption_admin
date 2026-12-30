@@ -4,12 +4,24 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, Loader2, Trash2 } from 'lucide-react'
 import { useAdminUser } from '@/components/admin-user-provider'
+import { PermissionGate } from '@/components/permission-gate'
 import { useToast } from '@/components/toast-provider'
 import { ApiClientError, apiFetch } from '@/lib/api-client'
 import type { FeedbackCategory, FeedbackListResponse, FeedbackStatus } from '@/lib/api-types'
+import { hasPermission } from '@/lib/permissions'
 
 export default function FeedbackQueuePage() {
+  return (
+    <PermissionGate anyOf={['feedback.read']}>
+      <FeedbackQueueInner />
+    </PermissionGate>
+  )
+}
+
+function FeedbackQueueInner() {
   const user = useAdminUser()
+  const canManage = hasPermission(user, 'feedback.manage')
+  const canDelete = hasPermission(user, 'feedback.delete')
   const { pushToast } = useToast()
   const [status, setStatus] = useState<'all' | FeedbackStatus>('open')
   const [category, setCategory] = useState<'' | FeedbackCategory>('')
@@ -194,7 +206,7 @@ export default function FeedbackQueuePage() {
                     Reopen
                   </button>
                 ) : null}
-                {user.role === 'founder' ? (
+                {canDelete ? (
                   <button
                     type="button"
                     onClick={() => deleteItem(item.id)}

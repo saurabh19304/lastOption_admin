@@ -1,11 +1,12 @@
 import { redirect } from 'next/navigation'
 import { LoginForm } from '@/components/login-form'
+import { getDefaultRouteForUser } from '@/lib/permissions'
 import { getServerAdminUser } from '@/lib/server-auth'
 
 export default async function LoginPage() {
   const { user, backendOffline } = await getServerAdminUser()
   if (user) {
-    redirect('/')
+    redirect(getDefaultRouteForUser(user))
   }
 
   return (
@@ -21,7 +22,7 @@ export default async function LoginPage() {
             </span>
           </div>
           <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--lo-accent)]">
-            Founder Console · Private
+            Workspace · Private
           </span>
         </div>
 

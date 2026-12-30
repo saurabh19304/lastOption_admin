@@ -23,7 +23,7 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: 'LastOption Founder Console',
+    default: 'LastOption Console',
     template: '%s · LastOption Console',
   },
   description: 'Private internal content & SEO operations console for LastOption.',

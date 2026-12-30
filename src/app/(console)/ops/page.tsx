@@ -4,12 +4,24 @@ import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { useAdminUser } from '@/components/admin-user-provider'
+import { PermissionGate } from '@/components/permission-gate'
 import { useToast } from '@/components/toast-provider'
 import { ApiClientError, apiFetch } from '@/lib/api-client'
 import type { AdminSessionItem, AuditLogItem } from '@/lib/api-types'
+import { hasPermission } from '@/lib/permissions'
 
 export default function OpsAndSessionsPage() {
+  return (
+    <PermissionGate anyOf={['ops.audit', 'ops.revalidate']}>
+      <OpsAndSessionsInner />
+    </PermissionGate>
+  )
+}
+
+function OpsAndSessionsInner() {
   const user = useAdminUser()
+  const canAudit = hasPermission(user, 'ops.audit')
+  const canRevalidate = hasPermission(user, 'ops.revalidate')
   const router = useRouter()
   const { pushToast } = useToast()
 
@@ -24,7 +36,9 @@ export default function OpsAndSessionsPage() {
     setLoading(true)
     try {
       const [auditRes, sessRes] = await Promise.all([
-        apiFetch<{ items: AuditLogItem[] }>('/admin/ops/audit-logs?limit=30'),
+        canAudit
+          ? apiFetch<{ items: AuditLogItem[] }>('/admin/ops/audit-logs?limit=30')
+          : Promise.resolve({ items: [] as AuditLogItem[] }),
         apiFetch<{ sessions: AdminSessionItem[] }>('/auth/sessions'),
       ])
       setAuditLogs(auditRes.items)
@@ -34,7 +48,7 @@ export default function OpsAndSessionsPage() {
     } finally {
       setLoading(false)
     }
-  }, [pushToast])
+  }, [canAudit, pushToast])
 
   useEffect(() => {
     void loadData()
@@ -102,8 +116,8 @@ export default function OpsAndSessionsPage() {
         </h1>
       </div>
 
-      {/* Founder Manual Revalidation Card */}
-      {user.role === 'founder' ? (
+      {/* Manual Revalidation Card */}
+      {canRevalidate ? (
         <section className="lo-card space-y-4 rounded-xl p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>

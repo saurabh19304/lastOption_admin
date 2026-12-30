@@ -2,9 +2,10 @@ import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import { PrecisionTickMeter } from '@/components/precision-tick-meter'
 import type { OpsOverviewResponse } from '@/lib/api-types'
-import { serverApiFetch } from '@/lib/server-auth'
+import { requireServerPermission, serverApiFetch } from '@/lib/server-auth'
 
 export default async function OverviewPage() {
+  await requireServerPermission(['overview.view'])
   const overview = await serverApiFetch<OpsOverviewResponse>('/admin/ops/overview')
 
   if (!overview) {
@@ -52,7 +53,7 @@ export default async function OverviewPage() {
             Live Operations
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-[var(--lo-text)] sm:text-3xl">
-            Founder Overview
+            Overview
           </h1>
         </div>
         <div className="flex gap-2">

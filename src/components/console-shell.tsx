@@ -10,29 +10,63 @@ import {
   ExternalLink,
   FileJson,
   ImageIcon,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
   MessageSquare,
   Moon,
+  Settings2,
   Sun,
   Users,
   X,
 } from 'lucide-react'
 import { apiFetch } from '@/lib/api-client'
+import type { AdminPermission } from '@/lib/api-types'
+import { getDefaultRouteForUser, hasAnyPermission } from '@/lib/permissions'
 import { useAdminUser } from './admin-user-provider'
 import { useTheme } from './theme-provider'
 
-const NAV_ITEMS = [
-  { href: '/', label: 'Overview', icon: LayoutDashboard },
-  { href: '/subjects', label: 'Subjects', icon: BookOpen },
-  { href: '/listings', label: 'Listings & Timetable', icon: CalendarDays },
-  { href: '/import', label: 'Bulk JSON Import', icon: FileJson },
-  { href: '/media', label: 'Media Library', icon: ImageIcon },
-  { href: '/team', label: 'Team Roster', icon: Users },
-  { href: '/feedback', label: 'Feedback Queue', icon: MessageSquare, showBadge: true },
-  { href: '/ops', label: 'Ops & Sessions', icon: Activity },
-] as const
+interface NavItem {
+  href: string
+  label: string
+  icon: typeof LayoutDashboard
+  anyOf: readonly AdminPermission[]
+  showBadge?: boolean
+}
+
+const NAV_ITEMS: readonly NavItem[] = [
+  { href: '/', label: 'Overview', icon: LayoutDashboard, anyOf: ['overview.view'] },
+  { href: '/subjects', label: 'Subjects', icon: BookOpen, anyOf: ['subjects.read'] },
+  {
+    href: '/listings',
+    label: 'Listings & Timetable',
+    icon: CalendarDays,
+    anyOf: ['listings.manage', 'timetable.manage'],
+  },
+  { href: '/import', label: 'Bulk JSON Import', icon: FileJson, anyOf: ['import.run'] },
+  { href: '/media', label: 'Media Library', icon: ImageIcon, anyOf: ['media.read'] },
+  { href: '/team', label: 'Team Roster', icon: Users, anyOf: ['roster.manage'] },
+  {
+    href: '/feedback',
+    label: 'Feedback Queue',
+    icon: MessageSquare,
+    anyOf: ['feedback.read'],
+    showBadge: true,
+  },
+  {
+    href: '/ops',
+    label: 'Ops & Logs',
+    icon: Activity,
+    anyOf: ['ops.audit', 'ops.revalidate'],
+  },
+  {
+    href: '/access',
+    label: 'Access & Credentials',
+    icon: KeyRound,
+    anyOf: ['access.manage'],
+  },
+]
 
 export function ConsoleShell({
   openFeedbackCount,
@@ -47,6 +81,8 @@ export function ConsoleShell({
   const { theme, toggleTheme } = useTheme()
   const [mobileOpen, setMobileOpen] = useState(false)
   const mainSiteUrl = process.env.NEXT_PUBLIC_MAIN_SITE_URL || 'http://localhost:3000'
+  const homeHref = getDefaultRouteForUser(user)
+  const visibleNavItems = NAV_ITEMS.filter((item) => hasAnyPermission(user, item.anyOf))
 
   async function handleLogout() {
     try {
@@ -62,7 +98,11 @@ export function ConsoleShell({
     return (
       <div className="flex h-full flex-col">
         <div className="flex h-16 items-center justify-between border-b border-[var(--lo-border)] px-5">
-          <Link href="/" className="flex items-center gap-2.5" onClick={() => setMobileOpen(false)}>
+          <Link
+            href={homeHref}
+            className="flex items-center gap-2.5"
+            onClick={() => setMobileOpen(false)}
+          >
             <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--lo-coral)] font-mono text-[11px] font-bold text-[#100D0B]">
               LO
             </span>
@@ -76,7 +116,7 @@ export function ConsoleShell({
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Console navigation">
-          {NAV_ITEMS.map((item) => {
+          {visibleNavItems.map((item) => {
             const Icon = item.icon
             const isActive =
               item.href === '/' ? pathname === '/' : pathname.startsWith(item.href)
@@ -95,7 +135,7 @@ export function ConsoleShell({
                   <Icon className="h-4 w-4 shrink-0" />
                   <span className="truncate">{item.label}</span>
                 </span>
-                {'showBadge' in item && item.showBadge && openFeedbackCount > 0 ? (
+                {item.showBadge && openFeedbackCount > 0 ? (
                   <span className="font-mono text-[11px] font-semibold tabular-nums text-[var(--lo-coral)]">
                     {openFeedbackCount}
                   </span>
@@ -105,22 +145,27 @@ export function ConsoleShell({
           })}
         </nav>
 
-        <div className="space-y-3 border-t border-[var(--lo-border)] p-4">
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="truncate text-xs font-medium text-[var(--lo-text)]">{user.name}</p>
-              <p className="truncate font-mono text-[10px] text-[var(--lo-muted)]">{user.email}</p>
+        <div className="space-y-2.5 border-t border-[var(--lo-border)] p-4">
+          <Link
+            href="/account"
+            onClick={() => setMobileOpen(false)}
+            className={`block rounded-lg border px-3 py-2 transition-colors ${
+              pathname.startsWith('/account')
+                ? 'border-[var(--lo-accent-border)] bg-[var(--lo-accent-soft)]'
+                : 'border-[var(--lo-border)] bg-[var(--lo-elevated)] hover:border-[var(--lo-accent-border)]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-medium text-[var(--lo-text)]">{user.name}</p>
+                <p className="truncate font-mono text-[10px] text-[var(--lo-muted)]">{user.email}</p>
+              </div>
+              <Settings2 className="h-3.5 w-3.5 shrink-0 text-[var(--lo-muted)]" />
             </div>
-            <span
-              className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-wider ${
-                user.role === 'founder'
-                  ? 'bg-[var(--lo-accent-soft)] text-[var(--lo-accent)]'
-                  : 'bg-[var(--lo-elevated)] text-[var(--lo-muted)]'
-              }`}
-            >
-              {user.role}
-            </span>
-          </div>
+            <p className="mt-1 font-mono text-[9.5px] uppercase tracking-wider text-[var(--lo-muted)]">
+              Account &amp; Security
+            </p>
+          </Link>
 
           <a
             href={mainSiteUrl}
@@ -164,7 +209,7 @@ export function ConsoleShell({
 
       {/* Mobile Top Bar */}
       <header className="fixed inset-x-0 top-0 z-30 flex h-14 items-center justify-between border-b border-[var(--lo-border)] bg-[var(--lo-surface)] px-4 lg:hidden">
-        <Link href="/" className="flex items-center gap-2">
+        <Link href={homeHref} className="flex items-center gap-2">
           <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--lo-coral)] font-mono text-[11px] font-bold text-[#100D0B]">
             LO
           </span>
@@ -202,6 +247,14 @@ export function ConsoleShell({
       ) : null}
 
       <main className="min-w-0 flex-1 pt-14 lg:pl-[240px] lg:pt-0">
+        {user.mustChangePassword && !pathname.startsWith('/account') ? (
+          <div className="border-b border-[var(--lo-accent-border)] bg-[var(--lo-accent-soft)] px-5 py-2.5 text-center text-xs text-[var(--lo-text)]">
+            Please set your personal password in{' '}
+            <Link href="/account" className="font-semibold text-[var(--lo-accent)] underline underline-offset-2">
+              Account &amp; Security →
+            </Link>
+          </div>
+        ) : null}
         <div className="mx-auto max-w-6xl px-5 py-7 sm:px-8">{children}</div>
       </main>
     </div>
