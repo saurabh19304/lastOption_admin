@@ -49,6 +49,7 @@ function AccessManagerInner() {
   const [formEmail, setFormEmail] = useState('')
   const [formRole, setFormRole] = useState<AdminRole>('developer')
   const [formPerms, setFormPerms] = useState<AdminPermission[]>([])
+  const [formTeamSlug, setFormTeamSlug] = useState('')
   const [formIsActive, setFormIsActive] = useState(true)
   const [customPassword, setCustomPassword] = useState('')
   const [useCustomPassword, setUseCustomPassword] = useState(false)
@@ -89,6 +90,14 @@ function AccessManagerInner() {
     return Array.from(groups.entries())
   }, [catalog])
 
+  const teamMembersBySlug = useMemo(() => {
+    const map = new Map<string, NonNullable<AccessCatalogResponse['teamMembers']>[number]>()
+    for (const m of catalog?.teamMembers ?? []) {
+      map.set(m.slug, m)
+    }
+    return map
+  }, [catalog])
+
   const activeFounderCount = useMemo(
     () => users.filter((u) => u.role === 'founder' && u.isActive).length,
     [users],
@@ -100,6 +109,7 @@ function AccessManagerInner() {
     setFormEmail('')
     setFormRole('developer')
     setFormPerms(catalog?.rolePresets.developer ?? [])
+    setFormTeamSlug('')
     setFormIsActive(true)
     setCustomPassword('')
     setUseCustomPassword(false)
@@ -111,6 +121,7 @@ function AccessManagerInner() {
     setFormEmail(target.email)
     setFormRole(target.role)
     setFormPerms(target.permissions)
+    setFormTeamSlug(target.teamMemberSlug ?? '')
     setFormIsActive(target.isActive)
     setCustomPassword('')
     setUseCustomPassword(false)
@@ -142,6 +153,7 @@ function AccessManagerInner() {
             email: formEmail.trim().toLowerCase(),
             role: formRole,
             permissions: formPerms,
+            teamMemberSlug: formTeamSlug || null,
             ...(useCustomPassword && customPassword.trim()
               ? { password: customPassword.trim() }
               : {}),
@@ -163,6 +175,7 @@ function AccessManagerInner() {
             email: formEmail.trim().toLowerCase(),
             role: formRole,
             permissions: formPerms,
+            teamMemberSlug: formTeamSlug || null,
             isActive: formIsActive,
           }),
         })
@@ -274,18 +287,39 @@ function AccessManagerInner() {
               {users.map((acct) => {
                 const isSelf = acct.id === currentUser.id
                 const isLastFounder = acct.role === 'founder' && acct.isActive && activeFounderCount <= 1
+                const linkedMember = acct.teamMemberSlug
+                  ? teamMembersBySlug.get(acct.teamMemberSlug)
+                  : undefined
                 return (
                   <tr key={acct.id} className="transition-colors hover:bg-[var(--lo-elevated)]/60">
                     <td className="px-4 py-3">
-                      <p className="font-medium text-[var(--lo-text)]">
-                        {acct.name}{' '}
-                        {isSelf ? (
-                          <span className="ml-1 font-mono text-[10px] text-[var(--lo-accent)]">
-                            (you)
-                          </span>
+                      <div className="flex items-center gap-2.5">
+                        {linkedMember?.photoUrl ? (
+                          <img
+                            src={linkedMember.photoUrl}
+                            alt={linkedMember.name}
+                            className="h-8 w-8 rounded-full border border-[var(--lo-border)] object-cover"
+                          />
+                        ) : linkedMember ? (
+                          <div className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--lo-border)] bg-[var(--lo-elevated)] font-mono text-[10px] font-semibold text-[var(--lo-muted)]">
+                            {linkedMember.initials}
+                          </div>
                         ) : null}
-                      </p>
-                      <p className="font-mono text-[11px] text-[var(--lo-muted)]">{acct.email}</p>
+                        <div>
+                          <p className="font-medium text-[var(--lo-text)]">
+                            {acct.name}{' '}
+                            {isSelf ? (
+                              <span className="ml-1 font-mono text-[10px] text-[var(--lo-accent)]">
+                                (you)
+                              </span>
+                            ) : null}
+                          </p>
+                          <p className="font-mono text-[11px] text-[var(--lo-muted)]">
+                            {acct.email}
+                            {linkedMember ? ` · ${linkedMember.name}` : ''}
+                          </p>
+                        </div>
+                      </div>
                     </td>
                     <td className="px-4 py-3 font-mono text-xs uppercase text-[var(--lo-text)]">
                       {acct.role}
@@ -416,6 +450,27 @@ function AccessManagerInner() {
                     className="lo-input mt-1 w-full rounded-lg px-3 py-2 text-xs"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block font-mono text-[10px] uppercase tracking-wider text-[var(--lo-muted)]">
+                  Linked Team Profile
+                </label>
+                <select
+                  value={formTeamSlug}
+                  onChange={(e) => setFormTeamSlug(e.target.value)}
+                  className="lo-input mt-1 w-full rounded-lg px-3 py-2 text-xs"
+                >
+                  <option value="">None</option>
+                  {(catalog?.teamMembers ?? []).map((member) => (
+                    <option key={member.slug} value={member.slug}>
+                      {member.name} — {member.craft}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[11px] text-[var(--lo-muted)]">
+                  Shown on this member&apos;s Account page using their public roster photo and bio.
+                </p>
               </div>
 
               <div>

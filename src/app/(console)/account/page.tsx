@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Eye, EyeOff, Loader2, Save } from 'lucide-react'
+import { ExternalLink, Eye, EyeOff, Loader2, Save } from 'lucide-react'
 import { useAdminUser, useAdminUserActions } from '@/components/admin-user-provider'
 import { useToast } from '@/components/toast-provider'
 import { ApiClientError, apiFetch } from '@/lib/api-client'
-import type { AdminSessionItem, AdminUser } from '@/lib/api-types'
+import type { AdminSessionItem, AdminUser, LinkedTeamProfile } from '@/lib/api-types'
 
 export default function AccountSettingsPage() {
   const user = useAdminUser()
@@ -32,6 +32,9 @@ export default function AccountSettingsPage() {
   const [sessions, setSessions] = useState<AdminSessionItem[]>([])
   const [loadingSessions, setLoadingSessions] = useState(true)
 
+  // Linked public team profile (read-only display; no restricted copy)
+  const [teamProfile, setTeamProfile] = useState<LinkedTeamProfile | null>(null)
+
   useEffect(() => {
     setName(user.name)
     setEmail(user.email)
@@ -52,6 +55,20 @@ export default function AccountSettingsPage() {
   useEffect(() => {
     void loadSessions()
   }, [loadSessions])
+
+  useEffect(() => {
+    let active = true
+    apiFetch<{ profile: LinkedTeamProfile | null }>('/auth/account/team-profile')
+      .then((res) => {
+        if (active) setTeamProfile(res.profile)
+      })
+      .catch(() => {
+        if (active) setTeamProfile(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const emailChanged = email.trim().toLowerCase() !== user.email.toLowerCase()
 
@@ -142,6 +159,88 @@ export default function AccountSettingsPage() {
           Account &amp; Security
         </h1>
       </div>
+
+      {teamProfile ? (
+        <section className="lo-card flex flex-col gap-5 rounded-xl p-5 sm:flex-row sm:items-center">
+          <div className="shrink-0">
+            {teamProfile.photoUrl ? (
+              <img
+                src={teamProfile.photoUrl}
+                alt={teamProfile.name}
+                className="h-24 w-24 rounded-xl border border-[var(--lo-border)] object-cover"
+              />
+            ) : (
+              <div className="flex h-24 w-24 items-center justify-center rounded-xl border border-[var(--lo-border)] bg-[var(--lo-elevated)] font-mono text-2xl font-semibold text-[var(--lo-accent)]">
+                {teamProfile.initials}
+              </div>
+            )}
+          </div>
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-semibold tracking-tight text-[var(--lo-text)]">
+                {teamProfile.name}
+              </h2>
+              <span className="rounded border border-[var(--lo-accent-border)] bg-[var(--lo-accent-soft)] px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[var(--lo-accent)]">
+                {teamProfile.craft}
+              </span>
+            </div>
+            <p className="text-xs font-medium text-[var(--lo-muted)]">{teamProfile.role}</p>
+            {teamProfile.ownership ? (
+              <p className="text-xs text-[var(--lo-text)]/90">{teamProfile.ownership}</p>
+            ) : null}
+            {teamProfile.bio ? (
+              <p className="text-xs text-[var(--lo-muted)]">{teamProfile.bio}</p>
+            ) : null}
+            {(teamProfile.links.github ||
+              teamProfile.links.linkedin ||
+              teamProfile.links.x ||
+              teamProfile.links.website) ? (
+              <div className="flex flex-wrap items-center gap-3 pt-1 font-mono text-[11px]">
+                {teamProfile.links.github ? (
+                  <a
+                    href={teamProfile.links.github}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[var(--lo-accent)] hover:underline"
+                  >
+                    GitHub <ExternalLink className="h-3 w-3" />
+                  </a>
+                ) : null}
+                {teamProfile.links.linkedin ? (
+                  <a
+                    href={teamProfile.links.linkedin}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[var(--lo-accent)] hover:underline"
+                  >
+                    LinkedIn <ExternalLink className="h-3 w-3" />
+                  </a>
+                ) : null}
+                {teamProfile.links.x ? (
+                  <a
+                    href={teamProfile.links.x}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[var(--lo-accent)] hover:underline"
+                  >
+                    X <ExternalLink className="h-3 w-3" />
+                  </a>
+                ) : null}
+                {teamProfile.links.website ? (
+                  <a
+                    href={teamProfile.links.website}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[var(--lo-accent)] hover:underline"
+                  >
+                    Website <ExternalLink className="h-3 w-3" />
+                  </a>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Profile & Login Email */}
