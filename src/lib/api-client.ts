@@ -51,25 +51,81 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   return (await res.json()) as T
 }
 
+const MAX_IMAGE_DIMENSION = 1600
+const WEBP_QUALITY = 0.8
+
+async function compressImageForUpload(file: File): Promise<File> {
+  if (
+    typeof window === 'undefined' ||
+    !file.type.startsWith('image/') ||
+    file.type === 'image/svg+xml'
+  ) {
+    return file
+  }
+
+  // Skip already-tiny files (< 120 KB) so we don't waste CPU or degrade crisp diagrams.
+  if (file.size < 120 * 1024) {
+    return file
+  }
+
+  try {
+    const bitmap = await createImageBitmap(file)
+    const longest = Math.max(bitmap.width, bitmap.height)
+    const scale = longest > MAX_IMAGE_DIMENSION ? MAX_IMAGE_DIMENSION / longest : 1
+    const targetWidth = Math.max(1, Math.round(bitmap.width * scale))
+    const targetHeight = Math.max(1, Math.round(bitmap.height * scale))
+
+    const canvas = document.createElement('canvas')
+    canvas.width = targetWidth
+    canvas.height = targetHeight
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      bitmap.close()
+      return file
+    }
+
+    ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight)
+    bitmap.close()
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/webp', WEBP_QUALITY),
+    )
+    if (!blob || blob.size >= file.size) {
+      return file
+    }
+
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'upload'
+    return new File([blob], `${baseName}.webp`, {
+      type: 'image/webp',
+      lastModified: Date.now(),
+    })
+  } catch {
+    // Graceful fallback: upload original file if browser canvas decoding fails.
+    return file
+  }
+}
+
 export async function uploadFileToR2(
   file: File,
   purpose: MediaPurpose,
   subjectSlug?: string,
 ): Promise<{ assetId: string; storageKey: string; publicUrl: string }> {
+  const readyFile = await compressImageForUpload(file)
+
   const presigned = await apiFetch<PresignResponse>('/admin/media/presign', {
     method: 'POST',
     body: JSON.stringify({
       purpose,
-      mimeType: file.type,
-      sizeBytes: file.size,
+      mimeType: readyFile.type,
+      sizeBytes: readyFile.size,
       subjectSlug,
     }),
   })
 
   const uploadRes = await fetch(presigned.uploadUrl, {
     method: 'PUT',
-    headers: { 'Content-Type': file.type },
-    body: file,
+    headers: { 'Content-Type': readyFile.type },
+    body: readyFile,
   })
 
   if (!uploadRes.ok) {
