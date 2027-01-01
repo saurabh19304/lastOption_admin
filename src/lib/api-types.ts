@@ -56,7 +56,35 @@ export interface AdminUser {
   role: AdminRole
   permissions: AdminPermission[]
   mustChangePassword: boolean
+  teamMemberSlug?: string | null
   lastLoginAt?: string | null
+}
+
+export interface LinkedTeamProfile {
+  slug: string
+  name: string
+  role: string
+  craft: string
+  ownership: string
+  bio: string
+  photoUrl: string | null
+  initials: string
+  tier: string
+  links: {
+    github?: string | null
+    linkedin?: string | null
+    x?: string | null
+    website?: string | null
+  }
+}
+
+export interface AccessTeamMemberOption {
+  slug: string
+  name: string
+  role: string
+  craft: string
+  photoUrl: string | null
+  initials: string
 }
 
 export interface AccessAccountUser {
@@ -65,6 +93,7 @@ export interface AccessAccountUser {
   name: string
   role: AdminRole
   permissions: AdminPermission[]
+  teamMemberSlug?: string | null
   isActive: boolean
   mustChangePassword: boolean
   lastLoginAt: string | null
@@ -82,6 +111,7 @@ export interface PermissionCatalogItem {
 export interface AccessCatalogResponse {
   permissions: PermissionCatalogItem[]
   rolePresets: Record<AdminRole, AdminPermission[]>
+  teamMembers?: AccessTeamMemberOption[]
 }
 
 export interface CreateAccessUserResponse {

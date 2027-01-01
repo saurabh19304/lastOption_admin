@@ -15,11 +15,8 @@ export default async function OverviewPage() {
           Could not load overview from backend
         </h1>
         <p className="mt-2 text-sm text-[var(--lo-muted)]">
-          Verify <code className="font-mono">lastOption_backend</code> is running at{' '}
-          <code className="font-mono">
-            {process.env.BACKEND_API_URL || 'http://localhost:4000'}
-          </code>
-          .
+          The console service did not respond. Please refresh in a moment or contact the workspace
+          owner.
         </p>
       </div>
     )

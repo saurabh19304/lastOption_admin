@@ -26,6 +26,5 @@ export function getDefaultRouteForUser(
   if (hasPermission(user, 'roster.manage')) return '/team'
   if (hasPermission(user, 'feedback.read')) return '/feedback'
   if (hasAnyPermission(user, ['ops.audit', 'ops.revalidate'])) return '/ops'
-  if (hasPermission(user, 'access.manage')) return '/access'
   return '/account'
 }
